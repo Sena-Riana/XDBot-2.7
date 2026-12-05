@@ -300,7 +300,6 @@ jobs:
               t = t.replace('return TRUE;', 'return true;')
               if 'record_layer' in fp.name:
                   t = re.sub(r'textChanged\s*\([^)]*\)', 'textChanged(CCTextInputNode* p0)', t)
-              # JANGAN UBAH dispatchKeyboardMSG DI SINI LAGI - DIPINDAH KE PATCH 15
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PATCH13 in {fp}')
@@ -340,30 +339,21 @@ jobs:
                   fp.write_text(t)
           print('PATCH 14 done')
           PYEOF11
-          echo "=== PATCH 15 BARU: Fix keybinds.cpp - std::find + dispatchKeyboardMSG 4 arg ==="
+          echo "=== PATCH 15: Fix keybinds.cpp - std::find + dispatchKeyboardMSG 4 arg ==="
           python3 << 'PYEOF12'
           import pathlib, re
           p = pathlib.Path('src/keybinds.cpp')
           if p.exists():
               t = p.read_text()
               orig = t
-              # FIX 1: std::find yang kurungnya salah - Gemini kecepetan nutup kurung
-              # Dari: std::find(g.keybinds[i].begin()), keyInt) != g.keybinds[i].end())
-              # Ke:   std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt) != g.keybinds[i].end()
               t = re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)', r'std::find(\1.begin(), \3.end(), \2) != \3.end()', t)
-              # Fallback kalo regex di atas gak kena - ganti manual baris 37
               if 'std::find(g.keybinds[i].begin()), keyInt)' in t:
                   t = t.replace('std::find(g.keybinds[i].begin()), keyInt)', 'std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
-              # FIX 2: dispatchKeyboardMSG harus 4 arg di Geode 6.1, bukan 3!
-              # Balikin yang PATCH 13 kemarin salah potong
               t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
-              # Jangan dobel kalo udah ada 4 arg
               t = t.replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)', 'dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)')
               if t != orig:
                   p.write_text(t)
-                  print('keybinds.cpp fixed - std::find + dispatch 4 arg')
-                  print(t[:2000])
-          # Fix juga semua file lain yang pake dispatchKeyboardMSG 3 arg -> jadi 4 arg
+                  print('keybinds.cpp fixed')
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name or fp.name == 'keybinds.cpp':
                   continue
@@ -376,6 +366,35 @@ jobs:
                   print(f'fixed dispatch in {fp}')
           print('PATCH 15 done')
           PYEOF12
+          echo "=== PATCH 16 BARU: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands ==="
+          python3 << 'PYEOF13'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # FIX 1: listenForSettingChanges("xxx", +[](bool -> listenForSettingChanges<bool>("xxx", +[](bool
+              # Geode 6.1 butuh template <bool> / <int> / <string> biar bisa infer T
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool', r'listenForSettingChanges<bool>("\1", +[](bool', t)
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int', r'listenForSettingChanges<int>("\1", +[](int', t)
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*std::string', r'listenForSettingChanges<std::string>("\1", +[](std::string', t)
+              # Kalo masih ada yang tanpa template tapi pake lambda bool, tambahin <bool> juga
+              t = re.sub(r'geode::listenForSettingChanges\s*\(', 'geode::listenForSettingChanges<bool>(', t) if 'listenForSettingChanges<bool>' not in t else t
+              # Balikin dobel <bool><bool> kalo ke-dobel
+              t = t.replace('listenForSettingChanges<bool><bool>', 'listenForSettingChanges<bool>')
+              t = t.replace('listenForSettingChanges<bool><int>', 'listenForSettingChanges<int>')
+              # FIX 2: PlayLayer::init(level, b1, b2) -> PlayLayer::init(level, b1) - 3 arg jadi 2 arg
+              t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
+              # FIX 3: GJBaseGameLayer::processCommands(dt) -> processCommands(dt, false, false) - 1 arg jadi 3 arg
+              t = re.sub(r'processCommands\s*\(\s*([^,\)]+)\)', r'processCommands(\1, false, false)', t)
+              # Jangan dobel kalo udah 3 arg
+              t = t.replace('processCommands(dt, false, false, false, false)', 'processCommands(dt, false, false)')
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed PATCH16 in {fp}')
+          print('PATCH 16 done')
+          PYEOF13
           ls -la
 
       - name: Build Android32

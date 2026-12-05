@@ -13,13 +13,20 @@ jobs:
         run: |
           ls -la
           unzip -o src.zip
-          ls -la
           ls -la src/
-          echo "=== PATCH asp/fs/Dir.hpp yang udah dihapus di V6 ==="
-          grep -r "asp/fs/Dir.hpp" src/ || echo "ketemu file yg pake Dir.hpp"
+          echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
-          echo "=== ISI render_settings.hpp SETELAH DI-PATCH ==="
-          cat src/renderer/ffmpeg/render_settings.hpp
+          echo "=== PATCH 2: Fix angka HEX di json.hpp (0C... -> 0xC...) ==="
+          python3 -c "
+          import re, pathlib
+          p = pathlib.Path('src/gdr/json.hpp')
+          t = p.read_text()
+          # 0C79AC6CA -> 0xC79AC6CA, 0BEB... -> 0xBEB..., 0416BD60C -> 0x416BD60C
+          # Cari angka yg diawali 0 dan isinya ada huruf A-F, berarti itu HEX yg kurang x
+          t2 = re.sub(r'\b0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\b', lambda m: '0x' + m.group(1).lstrip('0') if m.group(1).lstrip('0') else m.group(0), t)
+          p.write_text(t2)
+          print('json.hpp fixed')
+          "
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

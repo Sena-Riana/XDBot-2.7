@@ -9,17 +9,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Geode CLI
-        uses: geode-sdk/install-cli@v1
+      - uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Android32
+          combine: true
 
-      - name: Setup SDK
-        run: geode sdk install
-
-      - name: Build Android 32-bit
-        run: geode build --platform android32
-
-      - name: Upload Result
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: xdbot-android32
-          path: build/*.geode
+          path: ${{ steps.build.outputs.build-output }}

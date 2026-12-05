@@ -9,13 +9,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: geode-sdk/build-geode-mod@main
+      - name: Build Android32
+        uses: geode-sdk/build-geode-mod@main
         id: build
         with:
           target: Android32
           combine: true
+          sdk: "v6.1.0"
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
         with:
-          name: xdbot-android32
+          name: xdbot-android32-v6.1.0
           path: ${{ steps.build.outputs.build-output }}

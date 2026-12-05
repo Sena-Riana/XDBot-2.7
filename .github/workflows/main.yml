@@ -339,7 +339,7 @@ jobs:
                   fp.write_text(t)
           print('PATCH 14 done')
           PYEOF11
-          echo "=== PATCH 15: Fix keybinds.cpp - std::find + dispatchKeyboardMSG 4 arg ==="
+          echo "=== PATCH 15 FIXED: Fix keybinds.cpp - std::find + dispatchKeyboardMSG PANGGILAN DOANG ==="
           python3 << 'PYEOF12'
           import pathlib, re
           p = pathlib.Path('src/keybinds.cpp')
@@ -349,8 +349,18 @@ jobs:
               t = re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)', r'std::find(\1.begin(), \3.end(), \2) != \3.end()', t)
               if 'std::find(g.keybinds[i].begin()), keyInt)' in t:
                   t = t.replace('std::find(g.keybinds[i].begin()), keyInt)', 'std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
-              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
-              t = t.replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)', 'dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)')
+              # CUMA PANGGILAN: yang ada '::dispatch' atau 'return ... dispatch' atau ';' di depan, BUKAN definisi 'bool dispatch'
+              lines = t.split('\n')
+              new_lines = []
+              for line in lines:
+                  s = line.strip()
+                  if s.startswith('bool dispatchKeyboardMSG') or s.startswith('bool CCKeyboardDispatcher::dispatchKeyboardMSG'):
+                      new_lines.append(line)
+                  else:
+                      line2 = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', line)
+                      line2 = line2.replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)', 'dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)')
+                      new_lines.append(line2)
+              t = '\n'.join(new_lines)
               if t != orig:
                   p.write_text(t)
                   print('keybinds.cpp fixed')
@@ -359,14 +369,22 @@ jobs:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
+              lines = t.split('\n')
+              new_lines = []
+              for line in lines:
+                  s = line.strip()
+                  if s.startswith('bool dispatchKeyboardMSG'):
+                      new_lines.append(line)
+                  else:
+                      new_lines.append(re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', line))
+              t = '\n'.join(new_lines)
               t = t.replace(', 0.0, 0.0)', ', 0.0)')
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed dispatch in {fp}')
           print('PATCH 15 done')
           PYEOF12
-          echo "=== PATCH 16 FIXED: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands (PANGGILAN DOANG, BUKAN DEFINISI) ==="
+          echo "=== PATCH 16 FIXED: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands (PANGGILAN DOANG) ==="
           python3 << 'PYEOF13'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -380,8 +398,6 @@ jobs:
               t = t.replace('listenForSettingChanges<bool><bool>', 'listenForSettingChanges<bool>')
               t = t.replace('listenForSettingChanges<bool><int>', 'listenForSettingChanges<int>')
               t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              # FIX 3 - CUMA PANGGILAN, JANGAN SENTUH DEFINISI 'void processCommands'
-              # Panggilan itu diawali ';' atau 'return' atau '::', definisi diawali 'void'
               lines = t.split('\n')
               new_lines = []
               for line in lines:
@@ -389,7 +405,6 @@ jobs:
                   if stripped.startswith('void processCommands') or stripped.startswith('bool processCommands'):
                       new_lines.append(line)
                   else:
-                      # Cuma ganti yang ada '::processCommands(dt)' atau 'processCommands(dt);' tapi bukan definisi
                       line = re.sub(r'processCommands\s*\(\s*([^,\)]+)\)', r'processCommands(\1, false, false)', line) if 'processCommands(' in line and 'void ' not in line else line
                       line = line.replace('processCommands(dt, false, false, false, false)', 'processCommands(dt, false, false)')
                       new_lines.append(line)
@@ -399,7 +414,7 @@ jobs:
                   print(f'fixed PATCH16 in {fp}')
           print('PATCH 16 done')
           PYEOF13
-          echo "=== PATCH 17 BARU: Benerin definisi processCommands yang ke-rusak PATCH 16 kemarin ==="
+          echo "=== PATCH 17: Benerin definisi processCommands ==="
           python3 << 'PYEOF14'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -407,20 +422,37 @@ jobs:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              # Definisi yang rusak: void processCommands(float dt, false, false) -> void processCommands(float dt, bool isHalfTick, bool isLastTick)
               t = t.replace('void processCommands(float dt, false, false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
               t = t.replace('void processCommands(float dt, false,false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
               t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*,\s*false\s*,\s*false\s*\)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)', t)
-              # Kalo masih ada definisi 1 arg: void processCommands(float dt) { -> jadi 3 arg
               t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*\{', 'void processCommands(float dt, bool isHalfTick, bool isLastTick) {', t)
-              # Di header .hpp juga: void processCommands(float dt); -> void processCommands(float dt, bool, bool);
               t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*;', 'void processCommands(float dt, bool isHalfTick, bool isLastTick);', t)
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PATCH17 in {fp}')
-                  print([l for l in t.splitlines() if 'processCommands' in l][:5])
           print('PATCH 17 done')
           PYEOF14
+          echo "=== PATCH 18 BARU: Benerin definisi dispatchKeyboardMSG yang ke-rusak PATCH 15 ==="
+          python3 << 'PYEOF15'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # Definisi yang rusak: bool dispatchKeyboardMSG(..., 0.0) -> bool dispatchKeyboardMSG(..., double p4)
+              t = t.replace('bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, 0.0)', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4)')
+              t = re.sub(r'(bool\s+dispatchKeyboardMSG\s*\([^)]*?)\s*,\s*0\.0\s*\)', r'\1, double p4)', t)
+              t = re.sub(r'(bool\s+CCKeyboardDispatcher::dispatchKeyboardMSG\s*\([^)]*?)\s*,\s*0\.0\s*\)', r'\1, double p4)', t)
+              # Kalo masih ada definisi 3 arg: bool dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat) { -> jadi 4 arg
+              t = re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*\{', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4) {', t)
+              t = re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*;', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4);', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed PATCH18 in {fp}')
+                  print([l for l in t.splitlines() if 'dispatchKeyboardMSG' in l][:5])
+          print('PATCH 18 done')
+          PYEOF15
           ls -la
 
       - name: Build Android32

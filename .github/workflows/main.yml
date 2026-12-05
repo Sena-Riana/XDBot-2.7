@@ -105,28 +105,25 @@ jobs:
               print('layout_mode.cpp fixed')
           print('PATCH 5 done')
           PYEOF2
-          echo "=== PATCH 6 V3: Balikin ke matjson::Value (Fix Mod.hpp:292) ==="
+          echo "=== PATCH 6 V3: Balikin ke matjson::Value ==="
           python3 << 'PYEOF3'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
-              # Balikin yang kemarin gue rusak: getSavedValue<ClickSetting> -> matjson::Value
               t = t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);', 'matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
               t = t.replace('ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);', 'matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
               t = t.replace('g.mod->setSavedValue(str, setts);', 'matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, data);')
-              # Hapus duplikat kalo udah ada from_json dobel
               t = re.sub(r'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);\s*\n\s*ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);', 'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', t)
               t = t.replace('asp::fs::exists(settings.path)', '(settings.path).exists()')
               t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
               p.write_text(t)
-              print('clickbot.cpp fixed V3 - balik ke matjson::Value')
+              print('clickbot.cpp fixed V3')
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name or 'clickbot.cpp' in fp.name:
                   continue
               txt = fp.read_text(errors='ignore')
               txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
-              # Jangan sentuh file lain yang pake getSavedValue<ClickSetting> - biarin, cuma clickbot yg di-fix
               if txt != txt2:
                   fp.write_text(txt2)
                   print(f'fixed exists in {fp}')
@@ -309,6 +306,49 @@ jobs:
                   print(f'fixed PATCH13 in {fp}')
           print('PATCH 13 done')
           PYEOF10
+          echo "=== PATCH 14 BARU: Fix data -> jsonData + return true di void setup (lowercase layer) ==="
+          python3 << 'PYEOF11'
+          import pathlib, re
+          # FIX 1: clickbot.cpp - ganti variabel 'data' jadi 'jsonData' biar gak tabrakan sama std::ranges::data
+          p = pathlib.Path('src/hacks/clickbot.cpp')
+          if p.exists():
+              t = p.read_text()
+              orig = t
+              t = t.replace('matjson::Value data =', 'matjson::Value jsonData =')
+              t = t.replace('from_json(data)', 'from_json(jsonData)')
+              t = t.replace('setSavedValue(str, data)', 'setSavedValue(str, jsonData)')
+              t = t.replace('getSavedValue<matjson::Value>(id)', 'getSavedValue<matjson::Value>(id)')
+              # Kalo masih ada 'data' yang nyisa di clickbot yang maksudnya variabel json, ganti juga yang aman
+              # Jangan ganti 'frameData' dll - cuma kata 'data' yang berdiri sendiri
+              t = re.sub(r'\bdata\b(?!\s*;)', 'jsonData', t) if 'jsonData' not in t else t
+              # Balikin kalo kelewat ganti kata yang bukan variabel, contoh 'frameData' udah aman karena \b
+              if t != orig:
+                  p.write_text(t)
+                  print('clickbot.cpp data -> jsonData fixed')
+          # FIX 2: Hapus SEMUA return true; di file yang ada void setup() - tanpa peduli Layer/layer
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              if 'void setup()' in t or 'void setup(' in t:
+                  # Hapus baris return true; yang ada di dalam file ini (setup udah void, jadi return true itu salah)
+                  # Tapi jangan hapus return true di fungsi bool lain - jadi cek: kalo file ini cuma punya void setup + gak ada bool setup, hapus semua
+                  if 'bool setup' not in t:
+                      t2 = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
+                      if t2 != t:
+                          t = t2
+                          print(f'removed return true in void setup: {fp}')
+              # Fix khusus 2 file yang error di #27
+              if fp.name in ('save_macro_layer.hpp', 'macro_info_layer.hpp'):
+                  t2 = t.replace('return true;', '')
+                  if t2 != t:
+                      t = t2
+                      print(f'force removed return true in {fp.name}')
+              if t != orig:
+                  fp.write_text(t)
+          print('PATCH 14 done')
+          PYEOF11
           ls -la
 
       - name: Build Android32

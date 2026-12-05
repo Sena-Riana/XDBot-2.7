@@ -27,6 +27,147 @@ jobs:
           p.write_text(t2)
           print('json.hpp fixed')
           "
+          echo "=== PATCH 3: Timpa events.hpp jadi versi tanpa geode::Event ==="
+          python3 << 'PYEOF'
+          import pathlib
+          p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
+          content = r'''#pragma once
+          #include "render_settings.hpp"
+          #include <functional>
+          #include <vector>
+          #include <string>
+          #include <cstdint>
+          namespace ffmpeg::events {
+          namespace impl {
+          #define DEFAULT_RESULT_ERROR geode::Err("Event was not handled")
+          template <typename T>
+          struct SimpleEvent {
+              void post() {
+                  for (auto& h : handlers()) h(static_cast<T*>(this));
+              }
+              static void listen(std::function<void(T*)> h) { handlers().push_back(std::move(h)); }
+              static std::vector<std::function<void(T*)>>& handlers() {
+                  static std::vector<std::function<void(T*)>> v;
+                  return v;
+              }
+          };
+          class CreateRecorderEvent : public SimpleEvent<CreateRecorderEvent> {
+          public:
+              CreateRecorderEvent() { m_ptr = nullptr; }
+              void setPtr(void* ptr) { m_ptr = ptr; }
+              void* getPtr() const { return m_ptr; }
+          private:
+              void* m_ptr;
+          };
+          class DeleteRecorderEvent : public SimpleEvent<DeleteRecorderEvent> {
+          public:
+              DeleteRecorderEvent(void* ptr) { m_ptr = ptr; }
+              void* getPtr() const { return m_ptr; }
+          private:
+              void* m_ptr;
+          };
+          class InitRecorderEvent : public SimpleEvent<InitRecorderEvent> {
+          public:
+              InitRecorderEvent(void* ptr, const RenderSettings* settings) { m_ptr = ptr; m_renderSettings = settings; }
+              void setResult(geode::Result<>&& result) { m_result = std::move(result); }
+              geode::Result<> getResult() { return m_result; }
+              void* getPtr() const { return m_ptr; }
+              const RenderSettings& getRenderSettings() const { return *m_renderSettings; }
+          private:
+              const RenderSettings* m_renderSettings;
+              void* m_ptr;
+              geode::Result<> m_result = DEFAULT_RESULT_ERROR;
+          };
+          class StopRecorderEvent : public SimpleEvent<StopRecorderEvent> {
+          public:
+              StopRecorderEvent(void* ptr) { m_ptr = ptr; }
+              void* getPtr() const { return m_ptr; }
+          private:
+              void* m_ptr;
+          };
+          struct Dummy {};
+          class GetWriteFrameFunctionEvent : public SimpleEvent<GetWriteFrameFunctionEvent> {
+          public:
+              using writeFrame_t = geode::Result<>(Dummy::*)(std::vector<uint8_t> const&);
+              GetWriteFrameFunctionEvent() = default;
+              void setFunction(writeFrame_t function) { m_function = function; }
+              writeFrame_t getFunction() const { return m_function; }
+          private:
+              writeFrame_t m_function;
+          };
+          class CodecRecorderEvent : public SimpleEvent<CodecRecorderEvent> {
+          public:
+              CodecRecorderEvent() = default;
+              void setCodecs(std::vector<std::string>&& codecs) { m_codecs = std::move(codecs); }
+              const std::vector<std::string>& getCodecs() const { return m_codecs; }
+          private:
+              std::vector<std::string> m_codecs;
+          };
+          class MixVideoAudioEvent : public SimpleEvent<MixVideoAudioEvent> {
+          public:
+              MixVideoAudioEvent(const asp::fs::Path& videoFile, const asp::fs::Path& audioFile, const asp::fs::Path& outputMp4File) {
+                  m_videoFile = &videoFile; m_audioFile = &audioFile; m_outputMp4File = &outputMp4File;
+              }
+              void setResult(geode::Result<>&& result) { m_result = std::move(result); }
+              geode::Result<> getResult() { return m_result; }
+              asp::fs::Path const& getVideoFile() const { return *m_videoFile; }
+              asp::fs::Path const& getAudioFile() const { return *m_audioFile; }
+              asp::fs::Path const& getOutputMp4File() const { return *m_outputMp4File; }
+          private:
+              const asp::fs::Path* m_videoFile;
+              const asp::fs::Path* m_audioFile;
+              const asp::fs::Path* m_outputMp4File;
+              geode::Result<> m_result = DEFAULT_RESULT_ERROR;
+          };
+          class MixVideoRawEvent : public SimpleEvent<MixVideoRawEvent> {
+          public:
+              MixVideoRawEvent(const asp::fs::Path& videoFile, const std::vector<float>& raw, const asp::fs::Path& outputMp4File) {
+                  m_videoFile = &videoFile; m_raw = &raw; m_outputMp4File = &outputMp4File;
+              }
+              void setResult(const geode::Result<>& result) { m_result = geode::Result(result); }
+              geode::Result<> getResult() { return m_result; }
+              asp::fs::Path const& getVideoFile() const { return *m_videoFile; }
+              std::vector<float> const& getRaw() const { return *m_raw; }
+              asp::fs::Path const& getOutputMp4File() const { return *m_outputMp4File; }
+          private:
+              const asp::fs::Path* m_videoFile;
+              const std::vector<float>* m_raw;
+              const asp::fs::Path* m_outputMp4File;
+              geode::Result<> m_result = DEFAULT_RESULT_ERROR;
+          };
+          #undef DEFAULT_RESULT_ERROR
+          }
+          class Recorder {
+          public:
+              Recorder() { impl::CreateRecorderEvent createEvent; createEvent.post(); m_ptr = static_cast<impl::Dummy*>(createEvent.getPtr()); }
+              ~Recorder() { impl::DeleteRecorderEvent deleteEvent(m_ptr); deleteEvent.post(); }
+              bool isValid() const { return m_ptr != nullptr; }
+              geode::Result<> init(RenderSettings const& settings) { impl::InitRecorderEvent initEvent(m_ptr, &settings); initEvent.post(); return initEvent.getResult(); }
+              void stop() { impl::StopRecorderEvent(m_ptr).post(); }
+              geode::Result<> writeFrame(const std::vector<uint8_t>& frameData) {
+                  static auto writeFrame = []{ impl::GetWriteFrameFunctionEvent event; event.post(); return event.getFunction(); }();
+                  if (!writeFrame) return geode::Err("Failed to call writeFrame function.");
+                  return std::invoke(writeFrame, m_ptr, frameData);
+              }
+              static std::vector<std::string> getAvailableCodecs() { impl::CodecRecorderEvent codecEvent; codecEvent.post(); return codecEvent.getCodecs(); }
+          private:
+              impl::Dummy* m_ptr = nullptr;
+          };
+          class AudioMixer {
+          public:
+              AudioMixer() = delete;
+              static geode::Result<> mixVideoAudio(asp::fs::Path const& videoFile, asp::fs::Path const& audioFile, asp::fs::Path const& outputMp4File) {
+                  impl::MixVideoAudioEvent mixEvent(videoFile, audioFile, outputMp4File); mixEvent.post(); return mixEvent.getResult();
+              }
+              static geode::Result<> mixVideoRaw(asp::fs::Path const& videoFile, const std::vector<float>& raw, asp::fs::Path const& outputMp4File) {
+                  impl::MixVideoRawEvent mixEvent(videoFile, raw, outputMp4File); mixEvent.post(); return mixEvent.getResult();
+              }
+          };
+          }
+          '''
+          p.write_text(content)
+          print('events.hpp replaced')
+          PYEOF
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

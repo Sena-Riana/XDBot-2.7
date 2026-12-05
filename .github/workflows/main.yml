@@ -21,8 +21,6 @@ jobs:
           import re, pathlib
           p = pathlib.Path('src/gdr/json.hpp')
           t = p.read_text()
-          # 0C79AC6CA -> 0xC79AC6CA, 0BEB... -> 0xBEB..., 0416BD60C -> 0x416BD60C
-          # Cari angka yg diawali 0 dan isinya ada huruf A-F, berarti itu HEX yg kurang x
           t2 = re.sub(r'\b0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\b', lambda m: '0x' + m.group(1).lstrip('0') if m.group(1).lstrip('0') else m.group(0), t)
           p.write_text(t2)
           print('json.hpp fixed')
@@ -168,6 +166,9 @@ jobs:
           p.write_text(content)
           print('events.hpp replaced')
           PYEOF
+          echo "=== PATCH 4: Popup<> -> Popup (V6 gak pake <>) ==="
+          find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
+          grep -rn "Popup" src/includes.hpp || true
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

@@ -100,30 +100,23 @@ jobs:
               print('layout_mode.cpp fixed')
           print('PATCH 5 done')
           PYEOF2
-          echo "=== PATCH 6 FIXED: Fix clickbot.cpp - ganti teks biasa, tanpa regex aneh ==="
+          echo "=== PATCH 6 FIXED: Fix clickbot.cpp ==="
           python3 << 'PYEOF3'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
-              # Hapus baris to_json yang bikin error, ganti simpan langsung
               t = t.replace('matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);', '')
               t = t.replace('g.mod->setSavedValue(str, data);', 'g.mod->setSavedValue(str, setts);')
-              # Baca: ganti 2 tempat baca
               t = t.replace('matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
               t = t.replace('matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
-              # Hapus baris from_json yang udah gak kepake
               t = t.replace('ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', '')
-              # Fix asp::fs::exists -> .exists()
               t = t.replace('asp::fs::exists(settings.path)', 'settings.path.exists()')
-              # Jaga-jaga kalo ada sisa PLACEHOLDER dari patch lama (gak bakal ada karena fresh unzip, tapi aman)
               t = t.replace('ClickSetting settings = id->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
               t = t.replace('ClickSetting settings = name->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
-              # Bersihin baris kosong ganda
               t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
               p.write_text(t)
               print('clickbot.cpp fixed v2')
-          # Fix asp::fs::exists di SEMUA file juga
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               txt = fp.read_text(errors='ignore')
               txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'\1.exists()', txt)
@@ -131,6 +124,25 @@ jobs:
                   fp.write_text(txt2)
                   print(f'fixed exists in {fp}')
           PYEOF3
+          echo "=== PATCH 7: Fix Label limitLabelWidth + updateLabel di V6 ==="
+          python3 << 'PYEOF4'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # limitLabelWidth(221.f, 0.475, 0.01f) -> setScale(0.475)
+              # Pola: XXX->limitLabelWidth( A , B , C ) -> XXX->setScale(B)
+              t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
+              # Hapus updateLabel() -> di V6 udah otomatis
+              t = re.sub(r'->updateLabel\s*\(\s*\)\s*;', ';', t)
+              # Jaga-jaga: .limitLabelWidth juga
+              t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
+              t = re.sub(r'\.updateLabel\s*\(\s*\)\s*;', ';', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed Label in {fp}')
+          print('PATCH 7 done')
+          PYEOF4
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

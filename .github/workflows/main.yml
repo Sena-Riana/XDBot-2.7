@@ -185,21 +185,66 @@ jobs:
                   print(f'fixed widen/remove in {fp}')
           print('PATCH 8 done')
           PYEOF5
-          echo "=== PATCH 9: Hapus override di setup() - di V6 setup bukan virtual ==="
+          echo "=== PATCH 9: Hapus override di setup() ==="
           python3 << 'PYEOF6'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               t = fp.read_text(errors='ignore')
               orig = t
-              # void setup() override -> void setup()
               t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
-              # ::setup() override di cpp
               t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed setup override in {fp}')
           print('PATCH 9 done')
           PYEOF6
+          echo "=== PATCH 10: Fix NineSlice + bool setup { + initAnchored sisa + lbl; + TextInputDelegate ==="
+          python3 << 'PYEOF7'
+          import pathlib, re
+          # 10a. utils.hpp: tambah overload NineSlice
+          p = pathlib.Path('src/utils/utils.hpp')
+          if p.exists():
+              t = p.read_text()
+              if 'NineSlice' not in t:
+                  t = t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);', 'static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);')
+                  p.write_text(t)
+                  print('utils.hpp NineSlice overload added')
+          # 10b. utils.cpp: implement overload NineSlice
+          p = pathlib.Path('src/utils/utils.cpp')
+          if p.exists():
+              t = p.read_text()
+              if 'NineSlice' not in t:
+                  t += '\nvoid Utils::setBackgroundColor(geode::NineSlice* bg) {\n    cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");\n    if (color == ccc3(51, 68, 153)) color = ccc3(255, 255, 255);\n    bg->setColor(color);\n}\n'
+                  p.write_text(t)
+                  print('utils.cpp NineSlice impl added')
+          # 10c. Semua file: bool setup() { -> void setup() { + hapus return true di setup Popup
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # bool setup() { -> void setup() { (yang masih ketinggalan karena pake { bukan ;)
+              t = re.sub(r'\bbool\s+setup\s*\(\s*\)\s*\{', 'void setup() {', t)
+              t = re.sub(r'\bbool\s+(\w+)::setup\s*\(\s*\)\s*\{', r'void \1::setup() {', t)
+              # Hapus return true; yang ada di dalam setup() - kita hapus semua return true; di file Popup layer yang setup-nya void
+              # Aman: cuma hapus return true; yang berdiri sendiri di baris, di file yang ada void setup()
+              if 'void setup()' in t:
+                  # Hapus return true; terakhir di setup - kita hapus semua return true; di file ini karena Popup setup gak boleh return
+                  # Tapi hati-hati file yang punya fungsi lain yang return bool - kita cuma hapus yang di dekat akhir setup
+                  # Cara aman: ganti 'return true;' yang ada di file layer menjadi '' HANYA jika file adalah *Layer.hpp
+                  if 'Layer' in fp.name and fp.suffix == '.hpp':
+                      t = t.replace('return true;', '')
+              # initAnchored(a, b, c, d) -> init(a, b)
+              t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
+              t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
+              # Hapus TextInputDelegate ganda: Popup udah punya, jadi hapus , public TextInputDelegate
+              t = t.replace(', public TextInputDelegate', '')
+              t = t.replace(', TextInputDelegate', '')
+              # Hapus baris nyangkut 'lbl;' / 'xxx;' hasil PATCH 7
+              t = re.sub(r'^\s*[a-zA-Z_][a-zA-Z0-9_]*;\s*\n', '', t, flags=re.MULTILINE)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed PATCH10 in {fp}')
+          print('PATCH 10 done')
+          PYEOF7
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

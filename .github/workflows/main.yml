@@ -111,7 +111,7 @@ jobs:
               t = t.replace('matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
               t = t.replace('matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
               t = t.replace('ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', '')
-              t = t.replace('asp::fs::exists(settings.path)', 'settings.path.exists()')
+              t = t.replace('asp::fs::exists(settings.path)', '(settings.path).exists()')
               t = t.replace('ClickSetting settings = id->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
               t = t.replace('ClickSetting settings = name->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
               t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
@@ -119,6 +119,198 @@ jobs:
               print('clickbot.cpp fixed v2')
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               txt = fp.read_text(errors='ignore')
+              # FIX: pake kurung biar + gak nempel ke .exists()
+              txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
+              if txt != txt2:
+                  fp.write_text(txt2)
+                  print(f'fixed exists in {fp}')
+          PYEOF3
+          echo "=== PATCH 7: Fix Label ==="
+          python3 << 'PYEOF4'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
+              t = re.sub(r'->updateLabel\s*\(\s*\)\s*;', ';', t)
+              t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
+              t = re.sub(r'\.updateLabel\s*\(\s*\)\s*;', ';', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed Label in {fp}')
+          print('PATCH 7 done')
+          PYEOF4
+          echo "=== PATCH 8: Fix ButtonEditLayer setup + macro.cpp wstring/remove ==="
+          python3 << 'PYEOF5'
+          import pathlib, re
+          # 8a. Semua Popup: bool setup() -> void setup()
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = t.replace('bool setup() override;', 'void setup() override;')
+              t = re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)', r'void \1::setup()', t)
+              # Hapus return true; di dalam setup() yang udah jadi void - cuma hapus yang persis di akhir setup, amanin dengan ganti return true jadi return; kalo di file layer
+              if '::setup()' in t:
+                  # Jangan hapus semua return true global, cuma yang di setup: kita biarin dulu, compiler akan kasih tau kalo salah
+                  pass
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed setup in {fp}')
+          # 8b. STATIC_CREATE di includes.hpp: initAnchored -> init
+          p = pathlib.Path('src/includes.hpp')
+          if p.exists():
+              t = p.read_text()
+              t2 = t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())', 'ret->init(width, height)')
+              t2 = t2.replace('initAnchored(width, height', 'init(width, height')
+              if t != t2:
+                  p.write_text(t2)
+                  print('fixed STATIC_CREATE')
+          # 8c. macro.cpp khusus
+          p = pathlib.Path('src/macro.cpp')
+          if p.exists():
+              t = p.read_text()
+              # remove
+              t = t.replace('asp::fs::remove(path.string() + ".gdr", ec);', 'std::filesystem::remove(path.string() + ".gdr", ec);')
+              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
+              # exists yang rusak gara-gara patch lama: path + extension.exists() -> (Path).exists()
+              t = t.replace('path + extension.exists()', '(asp::fs::Path(path + extension)).exists()')
+              t = t.replace('(path + extension).exists()', '(asp::fs::Path(path + extension)).exists()')
+              # exists lain di macro.cpp
+              t = t.replace('asp::fs::exists(autoSavesPath)', '(autoSavesPath).exists()')
+              t = t.replace('(autoSavesPath).exists()', '(autoSavesPath).exists()')
+              # wstring -> string biasa buat Android
+              t = t.replace('std::wstring widePath = Utils::widen(path);', 'std::string widePath = path;')
+              t = t.replace('if (widePath == L"Widen Error")', 'if (widePath.empty())')
+              t = t.replace('std::ofstream f(widePath, std::ios::binary);', 'std::ofstream f(path, std::ios::binary);')
+              # if (!f) f.open(path...) udah bener, biarin
+              t = t.replace('std::ifstream file(Utils::widen(path.string()));', 'std::ifstream file(path.string());')
+              t = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', t)
+              p.write_text(t)
+              print('macro.cpp fixed')
+          # 8d. Fix sisa Utils::widen + wstring + asp::fs::remove di SEMUA file
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
+              t = re.sub(r'std::ifstream\s+(\w+)\(Utils::widen\(([^)]+)\)\)', r'std::ifstream \1(\2)', t)
+              t = re.sub(r'std::ofstream\s+(\w+)\(Utils::widen\(([^)]+)\)', r'std::ofstream \1(\2', t)
+              # Benerin exists yang rusak: X + Y.exists() -> (X+Y).exists()
+              t = re.sub(r'(\w+)\s*\+\s*(\w+)\.exists\(\)', r'(asp::fs::Path(\1 + \2)).exists()', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed widen/remove in {fp}')
+          print('PATCH 8 done')
+          PYEOF5
+
+      - name: Build Android32
+        uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Android32
+          combine: true
+          sdk: "v6.1.0"
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xdbot-android32-v6.1.0
+          path: ${{ steps.build.outputs.build-output }}d_text(errors='ignore')
+              # FIX: pake kurung biar + gak nempel ke .exists()
+              txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
+              if txt != txt2:
+                  fp.write_text(txt2)
+                  print(f'fixed exists in {fp}')
+          PYEOF3
+          echo "=== PATCH 7: Fix Label ==="
+          python3 << 'PYEOF4'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
+              t = re.sub(r'->updateLabel\s*\(\s*\)\s*;', ';', t)
+              t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
+              t = re.sub(r'\.updateLabel\s*\(\s*\)\s*;', ';', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed Label in {fp}')
+          print('PATCH 7 done')
+          PYEOF4
+          echo "=== PATCH 8: Fix ButtonEditLayer setup + macro.cpp wstring/remove ==="
+          python3 << 'PYEOF5'
+          import pathlib, re
+          # 8a. Semua Popup: bool setup() -> void setup()
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = t.replace('bool setup() override;', 'void setup() override;')
+              t = re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)', r'void \1::setup()', t)
+              # Hapus return true; di dalam setup() yang udah jadi void - cuma hapus yang persis di akhir setup, amanin dengan ganti return true jadi return; kalo di file layer
+              if '::setup()' in t:
+                  # Jangan hapus semua return true global, cuma yang di setup: kita biarin dulu, compiler akan kasih tau kalo salah
+                  pass
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed setup in {fp}')
+          # 8b. STATIC_CREATE di includes.hpp: initAnchored -> init
+          p = pathlib.Path('src/includes.hpp')
+          if p.exists():
+              t = p.read_text()
+              t2 = t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())', 'ret->init(width, height)')
+              t2 = t2.replace('initAnchored(width, height', 'init(width, height')
+              if t != t2:
+                  p.write_text(t2)
+                  print('fixed STATIC_CREATE')
+          # 8c. macro.cpp khusus
+          p = pathlib.Path('src/macro.cpp')
+          if p.exists():
+              t = p.read_text()
+              # remove
+              t = t.replace('asp::fs::remove(path.string() + ".gdr", ec);', 'std::filesystem::remove(path.string() + ".gdr", ec);')
+              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
+              # exists yang rusak gara-gara patch lama: path + extension.exists() -> (Path).exists()
+              t = t.replace('path + extension.exists()', '(asp::fs::Path(path + extension)).exists()')
+              t = t.replace('(path + extension).exists()', '(asp::fs::Path(path + extension)).exists()')
+              # exists lain di macro.cpp
+              t = t.replace('asp::fs::exists(autoSavesPath)', '(autoSavesPath).exists()')
+              t = t.replace('(autoSavesPath).exists()', '(autoSavesPath).exists()')
+              # wstring -> string biasa buat Android
+              t = t.replace('std::wstring widePath = Utils::widen(path);', 'std::string widePath = path;')
+              t = t.replace('if (widePath == L"Widen Error")', 'if (widePath.empty())')
+              t = t.replace('std::ofstream f(widePath, std::ios::binary);', 'std::ofstream f(path, std::ios::binary);')
+              # if (!f) f.open(path...) udah bener, biarin
+              t = t.replace('std::ifstream file(Utils::widen(path.string()));', 'std::ifstream file(path.string());')
+              t = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', t)
+              p.write_text(t)
+              print('macro.cpp fixed')
+          # 8d. Fix sisa Utils::widen + wstring + asp::fs::remove di SEMUA file
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
+              t = re.sub(r'std::ifstream\s+(\w+)\(Utils::widen\(([^)]+)\)\)', r'std::ifstream \1(\2)', t)
+              t = re.sub(r'std::ofstream\s+(\w+)\(Utils::widen\(([^)]+)\)', r'std::ofstream \1(\2', t)
+              # Benerin exists yang rusak: X + Y.exists() -> (X+Y).exists()
+              t = re.sub(r'(\w+)\s*\+\s*(\w+)\.exists\(\)', r'(asp::fs::Path(\1 + \2)).exists()', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed widen/remove in {fp}')
+          print('PATCH 8 done')
+          PYEOF5
+
+      - name: Build Android32
+        uses: geode-sdk/build-geode-mod@main
+        id: build
+        with:
+          target: Android32
+          combine: true
+          sdk: "v6.1.0"
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xdbot-android32-v6.1.0
+          path: ${{ steps.build.outputs.build-output }}text(errors='ignore')
               txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'\1.exists()', txt)
               if txt != txt2:
                   fp.write_text(txt2)

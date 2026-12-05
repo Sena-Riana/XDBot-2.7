@@ -9,6 +9,27 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unzip src.zip
+        run: |
+          ls -la
+          echo "=== Unzip src.zip ==="
+          unzip -o src.zip
+          echo "=== Cek hasil unzip ==="
+          ls -la
+          # Kalo hasil unzip malah jadi folder temp, pindahin ke src/
+          if [ ! -d "src" ] && [ -d "temp_extract" ]; then
+            mv temp_extract src
+          fi
+          # Kalo src.zip isinya file langsung tanpa folder, bikinin folder src
+          if [ ! -d "src" ]; then
+            mkdir -p src
+            mv *.cpp *.h *.hpp *.c src/ 2>/dev/null || true
+          fi
+          echo "=== Struktur akhir ==="
+          ls -la
+          ls -la src/ | head -n 50
+          ls -la mod.json CMakeLists.txt
+
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         id: build

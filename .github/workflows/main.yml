@@ -269,33 +269,21 @@ jobs:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              # 1. Popup<apa aja> -> Popup (yang ada isinya, bukan yang kosong)
-              # Contoh: geode::Popup<Popup*, Popup*, bool> -> geode::Popup
-              #         Popup<Popup*, bool> -> Popup
               t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
               t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
-              # 2. setup(...) pake argumen -> setup() tanpa argumen + jadi void
-              # Contoh: bool setup(Popup* layer, Popup* layer2, bool autosaves) override; -> void setup();
-              #         bool setup(Popup* layer, ...) { -> void setup() {
               t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*;', 'void setup();', t)
               t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*;', 'void setup();', t)
               t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*\{', 'void setup() {', t)
               t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*\{', 'void setup() {', t)
               t = re.sub(r'\bvoid\s+setup\s*\([^)]*\)\s*override', 'void setup()', t)
               t = re.sub(r'\bvoid\s+setup\s*\([^)]+\)', 'void setup()', t)
-              # setup di cpp: Type::setup(...) -> Type::setup()
               t = re.sub(r'::setup\s*\([^)]*\)\s*override', '::setup()', t)
               t = re.sub(r'::setup\s*\([^)]+\)', '::setup()', t)
-              # 3. textChanged override -> textChanged tanpa override
               t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override', lambda m: m.group(0).replace(' override', ''), t)
               t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override\s*;', lambda m: m.group(0).replace(' override', ''), t)
-              # 4. Hapus SEMUA return true; di file Layer.hpp (setup udah void, gak boleh return)
-              # Ini yang paling galak tapi aman buat Layer, karena Layer gak ada fungsi bool lain yang return true di hpp
               if 'Layer' in fp.name and fp.suffix == '.hpp':
-                  # Hapus baris yang cuma 'return true;' doang
                   t = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
                   t = t.replace('return true;', '')
-              # 5. Hapus override sisa di setup / textChanged yang masih kelewat
               t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
               t = re.sub(r'(textChanged\s*\([^)]*\)\s*)override', r'\1', t)
               if t != orig:
@@ -303,20 +291,5 @@ jobs:
                   print(f'fixed PATCH12 in {fp}')
           print('PATCH 12 done')
           PYEOF9
-
-      - name: Build Android32
-        uses: geode-sdk/build-geode-mod@main
-        id: build
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: 1
-          NINJA_STATUS: "[%f/%t] "
-        with:
-          target: Android32
-          combine: true
-          sdk: "v6.1.0"
-
-      - name: Upload Result
-        uses: actions/upload-artifact@v4
-        with:
-          name: xdbot-android32-v6.1.0
-          path: ${{ steps.build.outputs.build-output }}
+          echo "=== PATCH 13: Fix return true huruf kecil + textChanged record_layer + dispatchKeyboardMSG 4 arg ==="
+        

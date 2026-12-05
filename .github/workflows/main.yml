@@ -366,7 +366,7 @@ jobs:
                   print(f'fixed dispatch in {fp}')
           print('PATCH 15 done')
           PYEOF12
-          echo "=== PATCH 16 BARU: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands ==="
+          echo "=== PATCH 16 FIXED: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands (PANGGILAN DOANG, BUKAN DEFINISI) ==="
           python3 << 'PYEOF13'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -374,27 +374,53 @@ jobs:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              # FIX 1: listenForSettingChanges("xxx", +[](bool -> listenForSettingChanges<bool>("xxx", +[](bool
-              # Geode 6.1 butuh template <bool> / <int> / <string> biar bisa infer T
               t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool', r'listenForSettingChanges<bool>("\1", +[](bool', t)
               t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int', r'listenForSettingChanges<int>("\1", +[](int', t)
               t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*std::string', r'listenForSettingChanges<std::string>("\1", +[](std::string', t)
-              # Kalo masih ada yang tanpa template tapi pake lambda bool, tambahin <bool> juga
-              t = re.sub(r'geode::listenForSettingChanges\s*\(', 'geode::listenForSettingChanges<bool>(', t) if 'listenForSettingChanges<bool>' not in t else t
-              # Balikin dobel <bool><bool> kalo ke-dobel
               t = t.replace('listenForSettingChanges<bool><bool>', 'listenForSettingChanges<bool>')
               t = t.replace('listenForSettingChanges<bool><int>', 'listenForSettingChanges<int>')
-              # FIX 2: PlayLayer::init(level, b1, b2) -> PlayLayer::init(level, b1) - 3 arg jadi 2 arg
               t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              # FIX 3: GJBaseGameLayer::processCommands(dt) -> processCommands(dt, false, false) - 1 arg jadi 3 arg
-              t = re.sub(r'processCommands\s*\(\s*([^,\)]+)\)', r'processCommands(\1, false, false)', t)
-              # Jangan dobel kalo udah 3 arg
-              t = t.replace('processCommands(dt, false, false, false, false)', 'processCommands(dt, false, false)')
+              # FIX 3 - CUMA PANGGILAN, JANGAN SENTUH DEFINISI 'void processCommands'
+              # Panggilan itu diawali ';' atau 'return' atau '::', definisi diawali 'void'
+              lines = t.split('\n')
+              new_lines = []
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith('void processCommands') or stripped.startswith('bool processCommands'):
+                      new_lines.append(line)
+                  else:
+                      # Cuma ganti yang ada '::processCommands(dt)' atau 'processCommands(dt);' tapi bukan definisi
+                      line = re.sub(r'processCommands\s*\(\s*([^,\)]+)\)', r'processCommands(\1, false, false)', line) if 'processCommands(' in line and 'void ' not in line else line
+                      line = line.replace('processCommands(dt, false, false, false, false)', 'processCommands(dt, false, false)')
+                      new_lines.append(line)
+              t = '\n'.join(new_lines)
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PATCH16 in {fp}')
           print('PATCH 16 done')
           PYEOF13
+          echo "=== PATCH 17 BARU: Benerin definisi processCommands yang ke-rusak PATCH 16 kemarin ==="
+          python3 << 'PYEOF14'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # Definisi yang rusak: void processCommands(float dt, false, false) -> void processCommands(float dt, bool isHalfTick, bool isLastTick)
+              t = t.replace('void processCommands(float dt, false, false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
+              t = t.replace('void processCommands(float dt, false,false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
+              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*,\s*false\s*,\s*false\s*\)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)', t)
+              # Kalo masih ada definisi 1 arg: void processCommands(float dt) { -> jadi 3 arg
+              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*\{', 'void processCommands(float dt, bool isHalfTick, bool isLastTick) {', t)
+              # Di header .hpp juga: void processCommands(float dt); -> void processCommands(float dt, bool, bool);
+              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*;', 'void processCommands(float dt, bool isHalfTick, bool isLastTick);', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed PATCH17 in {fp}')
+                  print([l for l in t.splitlines() if 'processCommands' in l][:5])
+          print('PATCH 17 done')
+          PYEOF14
           ls -la
 
       - name: Build Android32

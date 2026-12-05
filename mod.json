@@ -1,0 +1,12 @@
+{
+  "geode": "v6.1.0",
+  "gd": "2.2091",
+  "id": "zilko.xdbot",
+  "name": "xdBot",
+  "version": "v2.7.8-v6.1.0-32bit",
+  "developer": "zilko",
+  "description": "xdBot Port to Geode V6.1.0 - Android 32-bit",
+  "repository": "https://github.com/Sena-Riana/XDBot-2.7",
+  "tags": ["macro", "bot"],
+  "dependencies": []
+}

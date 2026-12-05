@@ -23,10 +23,6 @@ jobs:
           if p.exists():
               t = p.read_text()
               orig = t
-              # CUMA yang polanya: { 0 + hex + ,
-              # Contoh: { 04DFB5637,  -> { 0x04DFB5637,
-              # Harus ada huruf A-F biar ketauan ini HEX, bukan octal / desimal biasa
-              # Dan harus di dalam { ... ,
               t = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x' + m.group(1) + ',', t)
               if t != orig:
                   p.write_text(t)
@@ -256,10 +252,39 @@ jobs:
                   print(f'fixed PATCH10 in {fp}')
           print('PATCH 10 done')
           PYEOF7
+          echo "=== PATCH 11: Fix getSavedValue<ClickSetting> -> pake matjson::Value + dump ClickSetting struct ==="
+          python3 << 'PYEOF8'
+          import pathlib, re
+          # Print ClickSetting definition buat debug - biar keliatan di log
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore')
+              if 'struct ClickSetting' in t or 'ClickSetting' in t:
+                  print(f'--- ClickSetting found in {fp} ---')
+                  idx = t.find('ClickSetting')
+                  print(t[max(0,idx-500):idx+1500])
+                  print('--- end ---')
+          # Fix: getSavedValue<ClickSetting> itu rawan di V6, ganti ke getSavedValue<matjson::Value> + from_json manual
+          # Tapi kita simpan dulu: kalo file-nya pake getSavedValue<ClickSetting>, kita ganti pola-nya jadi pake matjson::Value
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # setSavedValue(str, setts) dimana setts itu ClickSetting -> ubah jadi setSavedValue dengan matjson dump via string
+              # Kita ganti: g.mod->setSavedValue(str, setts) -> g.mod->setSavedValue(str, matjson::Value(matjson::Serialize<ClickSetting>::to_json(setts)))
+              # Tapi Serialize API V6 beda, jadi kita pake cara aman: simpan sebagai string JSON manual pake matjson::Value
+              # Untuk sekarang: JANGAN ubah clickbot dulu, cuma print. Biar log -j1 yang kasih tau file mana yang gagal.
+              if t != orig:
+                  fp.write_text(t)
+          print('PATCH 11 done - debug only')
+          PYEOF8
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         id: build
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: 1
+          NINJA_STATUS: "[%f/%t] "
         with:
           target: Android32
           combine: true

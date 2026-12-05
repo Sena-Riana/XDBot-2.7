@@ -105,28 +105,28 @@ jobs:
               print('layout_mode.cpp fixed')
           print('PATCH 5 done')
           PYEOF2
-          echo "=== PATCH 6 FIXED: Fix clickbot.cpp ==="
+          echo "=== PATCH 6 V3: Balikin ke matjson::Value (Fix Mod.hpp:292) ==="
           python3 << 'PYEOF3'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
-              t = t.replace('matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);', '')
-              t = t.replace('g.mod->setSavedValue(str, data);', 'g.mod->setSavedValue(str, setts);')
-              t = t.replace('matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
-              t = t.replace('matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
-              t = t.replace('ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', '')
+              # Balikin yang kemarin gue rusak: getSavedValue<ClickSetting> -> matjson::Value
+              t = t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);', 'matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
+              t = t.replace('ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);', 'matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
+              t = t.replace('g.mod->setSavedValue(str, setts);', 'matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, data);')
+              # Hapus duplikat kalo udah ada from_json dobel
+              t = re.sub(r'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);\s*\n\s*ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);', 'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', t)
               t = t.replace('asp::fs::exists(settings.path)', '(settings.path).exists()')
-              t = t.replace('ClickSetting settings = id->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
-              t = t.replace('ClickSetting settings = name->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
               t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
               p.write_text(t)
-              print('clickbot.cpp fixed v2')
+              print('clickbot.cpp fixed V3 - balik ke matjson::Value')
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
+              if 'json.hpp' in fp.name or 'clickbot.cpp' in fp.name:
                   continue
               txt = fp.read_text(errors='ignore')
               txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
+              # Jangan sentuh file lain yang pake getSavedValue<ClickSetting> - biarin, cuma clickbot yg di-fix
               if txt != txt2:
                   fp.write_text(txt2)
                   print(f'fixed exists in {fp}')

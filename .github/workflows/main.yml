@@ -311,18 +311,11 @@ jobs:
           PYEOF10
           ls -la
 
-      - name: Install Geode CLI
-        run: |
-          cargo install geode-cli --locked
-          echo "$HOME/.cargo/bin" >> $GITHUB_PATH
-          geode --version
-
       - name: Build Android32
-        run: |
-          geode build --target Android32 --combine true
-          ls -la
-          ls -la build/ || true
-          find . -maxdepth 3 -name "*.geode" -ls
+        uses: geode-sdk/build-geode-mod@v2
+        with:
+          target: Android32
+          combine: true
 
       - name: Upload Result
         uses: actions/upload-artifact@v4

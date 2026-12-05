@@ -292,4 +292,41 @@ jobs:
           print('PATCH 12 done')
           PYEOF9
           echo "=== PATCH 13: Fix return true huruf kecil + textChanged record_layer + dispatchKeyboardMSG 4 arg ==="
-        
+          python3 << 'PYEOF10'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = t.replace('return True;', 'return true;')
+              t = t.replace('return TRUE;', 'return true;')
+              if 'record_layer' in fp.name:
+                  t = re.sub(r'textChanged\s*\([^)]*\)', 'textChanged(CCTextInputNode* p0)', t)
+              t = re.sub(r'dispatchKeyboardMSG\s*\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3)', t)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed PATCH13 in {fp}')
+          print('PATCH 13 done')
+          PYEOF10
+          ls -la
+
+      # === BARU: BUILD BENERAN + UPLOAD, PATCH DI ATAS GAK DIUBAH ===
+      - name: Setup Geode CLI
+        uses: geode-sdk/install-geode-cli@v1
+
+      - name: Build Android32
+        run: |
+          geode build --target Android32 --combine true
+          ls -la
+          ls -la build/ || true
+          find . -maxdepth 3 -name "*.geode" -ls
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xdbot-android32-v6.1.0
+          path: |
+            build/*.geode
+            *.geode
+          if-no-files-found: error

@@ -312,7 +312,7 @@ jobs:
           ls -la
 
       - name: Build Android32
-        uses: geode-sdk/build-geode-mod@v2
+        uses: geode-sdk/build-geode-mod@main
         with:
           target: Android32
           combine: true

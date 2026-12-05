@@ -289,163 +289,20 @@ jobs:
               # 3. textChanged override -> textChanged tanpa override
               t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override', lambda m: m.group(0).replace(' override', ''), t)
               t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override\s*;', lambda m: m.group(0).replace(' override', ''), t)
-              # 4. Hapus SEMb(r'\n\s*\n\s*\n', '\n\n', t)
-              p.write_text(t)
-              print('clickbot.cpp fixed v2')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              txt = fp.read_text(errors='ignore')
-              txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
-              if txt != txt2:
-                  fp.write_text(txt2)
-                  print(f'fixed exists in {fp}')
-          PYEOF3
-          echo "=== PATCH 7 FIXED: Fix Label ==="
-          python3 << 'PYEOF4'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
-              t = re.sub(r'^[ \t]*\w+->updateLabel\s*\(\s*\)\s*;\s*\n', '', t, flags=re.MULTILINE)
-              t = re.sub(r'^[ \t]*\w+\.updateLabel\s*\(\s*\)\s*;\s*\n', '', t, flags=re.MULTILINE)
-              t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
+              # 4. Hapus SEMUA return true; di file Layer.hpp (setup udah void, gak boleh return)
+              # Ini yang paling galak tapi aman buat Layer, karena Layer gak ada fungsi bool lain yang return true di hpp
+              if 'Layer' in fp.name and fp.suffix == '.hpp':
+                  # Hapus baris yang cuma 'return true;' doang
+                  t = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
+                  t = t.replace('return true;', '')
+              # 5. Hapus override sisa di setup / textChanged yang masih kelewat
+              t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
+              t = re.sub(r'(textChanged\s*\([^)]*\)\s*)override', r'\1', t)
               if t != orig:
                   fp.write_text(t)
-                  print(f'fixed Label in {fp}')
-          print('PATCH 7 done')
-          PYEOF4
-          echo "=== PATCH 8: Fix ButtonEditLayer setup + macro.cpp ==="
-          python3 << 'PYEOF5'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = t.replace('bool setup() override;', 'void setup() override;')
-              t = re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)', r'void \1::setup()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed setup in {fp}')
-          p = pathlib.Path('src/includes.hpp')
-          if p.exists():
-              t = p.read_text()
-              t2 = t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())', 'ret->init(width, height)')
-              t2 = t2.replace('initAnchored(width, height', 'init(width, height')
-              if t != t2:
-                  p.write_text(t2)
-                  print('fixed STATIC_CREATE')
-          p = pathlib.Path('src/macro.cpp')
-          if p.exists():
-              t = p.read_text()
-              t = t.replace('asp::fs::remove(path.string() + ".gdr", ec);', 'std::filesystem::remove(path.string() + ".gdr", ec);')
-              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
-              t = t.replace('path + extension.exists()', '(asp::fs::Path(path + extension)).exists()')
-              t = t.replace('(path + extension).exists()', '(asp::fs::Path(path + extension)).exists()')
-              t = t.replace('asp::fs::exists(autoSavesPath)', '(autoSavesPath).exists()')
-              t = t.replace('std::wstring widePath = Utils::widen(path);', 'std::string widePath = path;')
-              t = t.replace('if (widePath == L"Widen Error")', 'if (widePath.empty())')
-              t = t.replace('std::ofstream f(widePath, std::ios::binary);', 'std::ofstream f(path, std::ios::binary);')
-              t = t.replace('std::ifstream file(Utils::widen(path.string()));', 'std::ifstream file(path.string());')
-              t = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', t)
-              p.write_text(t)
-              print('macro.cpp fixed')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
-              t = re.sub(r'std::ifstream\s+(\w+)\(Utils::widen\(([^)]+)\)\)', r'std::ifstream \1(\2)', t)
-              t = re.sub(r'std::ofstream\s+(\w+)\(Utils::widen\(([^)]+)\)', r'std::ofstream \1(\2', t)
-              t = re.sub(r'(\w+)\s*\+\s*(\w+)\.exists\(\)', r'(asp::fs::Path(\1 + \2)).exists()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed widen/remove in {fp}')
-          print('PATCH 8 done')
-          PYEOF5
-          echo "=== PATCH 9: Hapus override di setup() ==="
-          python3 << 'PYEOF6'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
-              t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed setup override in {fp}')
-          print('PATCH 9 done')
-          PYEOF6
-          echo "=== PATCH 10 FIXED: Fix NineSlice + bool setup { + initAnchored + lbl; ==="
-          python3 << 'PYEOF7'
-          import pathlib, re
-          p = pathlib.Path('src/utils/utils.hpp')
-          if p.exists():
-              t = p.read_text()
-              if 'NineSlice' not in t:
-                  t = t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);', 'static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);')
-                  p.write_text(t)
-                  print('utils.hpp NineSlice overload added')
-          p = pathlib.Path('src/utils/utils.cpp')
-          if p.exists():
-              t = p.read_text()
-              if 'NineSlice' not in t:
-                  t += '\nvoid Utils::setBackgroundColor(geode::NineSlice* bg) {\n    cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");\n    if (color == ccc3(51, 68, 153)) color = ccc3(255, 255, 255);\n    bg->setColor(color);\n}\n'
-                  p.write_text(t)
-                  print('utils.cpp NineSlice impl added')
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'\bbool\s+setup\s*\(\s*\)\s*\{', 'void setup() {', t)
-              t = re.sub(r'\bbool\s+(\w+)::setup\s*\(\s*\)\s*\{', r'void \1::setup() {', t)
-              if 'void setup()' in t:
-                  if 'Layer' in fp.name and fp.suffix == '.hpp':
-                      t = t.replace('return true;', '')
-              t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
-              t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
-              t = t.replace(', public TextInputDelegate', '')
-              t = t.replace(', TextInputDelegate', '')
-              t = re.sub(r'^[ \t]*lbl;\s*\n', '', t, flags=re.MULTILINE)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH10 in {fp}')
-          print('PATCH 10 done')
-          PYEOF7
-          echo "=== PATCH 11: Fix getSavedValue<ClickSetting> -> pake matjson::Value + dump ClickSetting struct ==="
-          python3 << 'PYEOF8'
-          import pathlib, re
-          # Print ClickSetting definition buat debug - biar keliatan di log
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              t = fp.read_text(errors='ignore')
-              if 'struct ClickSetting' in t or 'ClickSetting' in t:
-                  print(f'--- ClickSetting found in {fp} ---')
-                  idx = t.find('ClickSetting')
-                  print(t[max(0,idx-500):idx+1500])
-                  print('--- end ---')
-          # Fix: getSavedValue<ClickSetting> itu rawan di V6, ganti ke getSavedValue<matjson::Value> + from_json manual
-          # Tapi kita simpan dulu: kalo file-nya pake getSavedValue<ClickSetting>, kita ganti pola-nya jadi pake matjson::Value
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              # setSavedValue(str, setts) dimana setts itu ClickSetting -> ubah jadi setSavedValue dengan matjson dump via string
-              # Kita ganti: g.mod->setSavedValue(str, setts) -> g.mod->setSavedValue(str, matjson::Value(matjson::Serialize<ClickSetting>::to_json(setts)))
-              # Tapi Serialize API V6 beda, jadi kita pake cara aman: simpan sebagai string JSON manual pake matjson::Value
-              # Untuk sekarang: JANGAN ubah clickbot dulu, cuma print. Biar log -j1 yang kasih tau file mana yang gagal.
-              if t != orig:
-                  fp.write_text(t)
-          print('PATCH 11 done - debug only')
-          PYEOF8
+                  print(f'fixed PATCH12 in {fp}')
+          print('PATCH 12 done')
+          PYEOF9
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

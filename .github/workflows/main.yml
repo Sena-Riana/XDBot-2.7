@@ -288,7 +288,7 @@ jobs:
                   print(f'fixed PATCH12 in {fp}')
           print('PATCH 12 done')
           PYEOF9
-          echo "=== PATCH 13: Fix return true huruf kecil + textChanged record_layer + dispatchKeyboardMSG 4 arg ==="
+          echo "=== PATCH 13: Fix return true huruf kecil + textChanged record_layer ==="
           python3 << 'PYEOF10'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -300,16 +300,15 @@ jobs:
               t = t.replace('return TRUE;', 'return true;')
               if 'record_layer' in fp.name:
                   t = re.sub(r'textChanged\s*\([^)]*\)', 'textChanged(CCTextInputNode* p0)', t)
-              t = re.sub(r'dispatchKeyboardMSG\s*\(([^,]+),\s*([^,]+),\s*([^,]+),\s*([^)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3)', t)
+              # JANGAN UBAH dispatchKeyboardMSG DI SINI LAGI - DIPINDAH KE PATCH 15
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PATCH13 in {fp}')
           print('PATCH 13 done')
           PYEOF10
-          echo "=== PATCH 14 BARU: Fix data -> jsonData + return true di void setup (lowercase layer) ==="
+          echo "=== PATCH 14: Fix data -> jsonData + return true di void setup ==="
           python3 << 'PYEOF11'
           import pathlib, re
-          # FIX 1: clickbot.cpp - ganti variabel 'data' jadi 'jsonData' biar gak tabrakan sama std::ranges::data
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
@@ -317,29 +316,21 @@ jobs:
               t = t.replace('matjson::Value data =', 'matjson::Value jsonData =')
               t = t.replace('from_json(data)', 'from_json(jsonData)')
               t = t.replace('setSavedValue(str, data)', 'setSavedValue(str, jsonData)')
-              t = t.replace('getSavedValue<matjson::Value>(id)', 'getSavedValue<matjson::Value>(id)')
-              # Kalo masih ada 'data' yang nyisa di clickbot yang maksudnya variabel json, ganti juga yang aman
-              # Jangan ganti 'frameData' dll - cuma kata 'data' yang berdiri sendiri
               t = re.sub(r'\bdata\b(?!\s*;)', 'jsonData', t) if 'jsonData' not in t else t
-              # Balikin kalo kelewat ganti kata yang bukan variabel, contoh 'frameData' udah aman karena \b
               if t != orig:
                   p.write_text(t)
                   print('clickbot.cpp data -> jsonData fixed')
-          # FIX 2: Hapus SEMUA return true; di file yang ada void setup() - tanpa peduli Layer/layer
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
               if 'void setup()' in t or 'void setup(' in t:
-                  # Hapus baris return true; yang ada di dalam file ini (setup udah void, jadi return true itu salah)
-                  # Tapi jangan hapus return true di fungsi bool lain - jadi cek: kalo file ini cuma punya void setup + gak ada bool setup, hapus semua
                   if 'bool setup' not in t:
                       t2 = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
                       if t2 != t:
                           t = t2
                           print(f'removed return true in void setup: {fp}')
-              # Fix khusus 2 file yang error di #27
               if fp.name in ('save_macro_layer.hpp', 'macro_info_layer.hpp'):
                   t2 = t.replace('return true;', '')
                   if t2 != t:
@@ -349,6 +340,42 @@ jobs:
                   fp.write_text(t)
           print('PATCH 14 done')
           PYEOF11
+          echo "=== PATCH 15 BARU: Fix keybinds.cpp - std::find + dispatchKeyboardMSG 4 arg ==="
+          python3 << 'PYEOF12'
+          import pathlib, re
+          p = pathlib.Path('src/keybinds.cpp')
+          if p.exists():
+              t = p.read_text()
+              orig = t
+              # FIX 1: std::find yang kurungnya salah - Gemini kecepetan nutup kurung
+              # Dari: std::find(g.keybinds[i].begin()), keyInt) != g.keybinds[i].end())
+              # Ke:   std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt) != g.keybinds[i].end()
+              t = re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)', r'std::find(\1.begin(), \3.end(), \2) != \3.end()', t)
+              # Fallback kalo regex di atas gak kena - ganti manual baris 37
+              if 'std::find(g.keybinds[i].begin()), keyInt)' in t:
+                  t = t.replace('std::find(g.keybinds[i].begin()), keyInt)', 'std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
+              # FIX 2: dispatchKeyboardMSG harus 4 arg di Geode 6.1, bukan 3!
+              # Balikin yang PATCH 13 kemarin salah potong
+              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
+              # Jangan dobel kalo udah ada 4 arg
+              t = t.replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)', 'dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)')
+              if t != orig:
+                  p.write_text(t)
+                  print('keybinds.cpp fixed - std::find + dispatch 4 arg')
+                  print(t[:2000])
+          # Fix juga semua file lain yang pake dispatchKeyboardMSG 3 arg -> jadi 4 arg
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name or fp.name == 'keybinds.cpp':
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
+              t = t.replace(', 0.0, 0.0)', ', 0.0)')
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'fixed dispatch in {fp}')
+          print('PATCH 15 done')
+          PYEOF12
           ls -la
 
       - name: Build Android32

@@ -1,0 +1,25 @@
+name: Build xdBot 32-bit
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Geode CLI
+        uses: geode-sdk/install-cli@v1
+
+      - name: Setup SDK
+        run: geode sdk install
+
+      - name: Build Android 32-bit
+        run: geode build --platform android32
+
+      - name: Upload Result
+        uses: actions/upload-artifact@v4
+        with:
+          name: xdbot-android32
+          path: build/*.geode

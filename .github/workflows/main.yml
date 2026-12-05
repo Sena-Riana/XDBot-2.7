@@ -9,12 +9,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip src.zip
+      - name: Unzip + Auto Patch Buat HP
         run: |
           ls -la
           unzip -o src.zip
           ls -la
           ls -la src/
+          echo "=== PATCH asp/fs/Dir.hpp yang udah dihapus di V6 ==="
+          grep -r "asp/fs/Dir.hpp" src/ || echo "ketemu file yg pake Dir.hpp"
+          find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
+          echo "=== ISI render_settings.hpp SETELAH DI-PATCH ==="
+          cat src/renderer/ffmpeg/render_settings.hpp
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

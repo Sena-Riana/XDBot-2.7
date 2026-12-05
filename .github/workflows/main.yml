@@ -83,27 +83,43 @@ jobs:
           PYEOF
           echo "=== PATCH 4: Popup<> -> Popup ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
-          echo "=== PATCH 5: Fix layout_mode.cpp - gd::string + PlayLayer::init 3->2 args ==="
+          echo "=== PATCH 5: Fix layout_mode.cpp ==="
           python3 << 'PYEOF2'
           import pathlib, re
-          # Fix semua file: gd:: -> std::
           for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               t = p.read_text(errors='ignore')
               t2 = t.replace('gd::string', 'std::string').replace('gd::vector', 'std::vector').replace('gd::unordered_map', 'std::unordered_map').replace('gd::map', 'std::map').replace('gd::unordered_set', 'std::unordered_set')
               if t != t2:
                   p.write_text(t2)
-          # Fix khusus layout_mode.cpp: hook + panggilan PlayLayer::init
           p = pathlib.Path('src/hacks/layout_mode.cpp')
           if p.exists():
               t = p.read_text()
-              # Hook: bool init(GJGameLevel * level, bool b1, bool b2) -> bool init(GJGameLevel * level, bool b1)
               t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel * level, bool b1)', t)
-              # Panggilan: PlayLayer::init(level, b1, b2) -> PlayLayer::init(level, b1)
               t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
               p.write_text(t)
               print('layout_mode.cpp fixed')
           print('PATCH 5 done')
           PYEOF2
+          echo "=== PATCH 6: Fix clickbot.cpp - jangan pake matjson::Value di setSavedValue ==="
+          python3 << 'PYEOF3'
+          import pathlib, re
+          p = pathlib.Path('src/hacks/clickbot.cpp')
+          if p.exists():
+              t = p.read_text()
+              # 1. Simpan: matjson::Value data = to_json(setts); setSavedValue(str, data) -> setSavedValue(str, setts)
+              t = re.sub(r'matjson::Value\s+data\s*=\s*matjson::Serialize<ClickSetting>::to_json\(setts\);\s*\n\s*g\.mod->setSavedValue\(str,\s*data\);', 'g.mod->setSavedValue(str, setts);', t)
+              # 2. Baca di playSound + updateSounds: getSavedValue<matjson::Value> + from_json -> getSavedValue<ClickSetting>
+              t = re.sub(r'matjson::Value\s+data\s*=\s*(?:g\.mod|Global::get\(\)\.mod)->getSavedValue<matjson::Value>\(([^\)]+)\);\s*\n\s*ClickSetting\s+settings\s*=\s*matjson::Serialize<ClickSetting>::from_json\(data\);', r'ClickSetting settings = \1->getSavedValue<ClickSetting>(PLACEHOLDER);', t)
+              # Cara aman: ganti manual 2 pola yang beda
+              t = t.replace('matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
+              t = t.replace('ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', '')
+              t = t.replace('matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
+              # Bersihin baris kosong ganda
+              t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
+              p.write_text(t)
+              print('clickbot.cpp fixed')
+              print(t[:2000])
+          PYEOF3
 
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V26 - Full Geode 5 ke 6.1 + Fix BUILD #65
+      - name: Unzip + Auto Patch V27 - Full Geode 5 ke 6.1 + Fix BUILD #66
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -464,28 +464,39 @@ jobs:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY25
-          echo "=== PATCH 26 FIX BUILD #65: unwrapOrDefault() balikin optional, bukan Path! ==="
+          echo "=== PATCH 26 FIX BUILD #65: unwrapOrDefault() balikin optional, bukan Path! HANYA 1X, JANGAN DOUBLE! ==="
           python3 << 'PY26'
           import pathlib
           for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
               t = p.read_text(); o=t
-              # res itu Result<optional<Path>>!
-              # unwrapOrDefault() -> optional<Path>, BUKAN Path!
-              # Jadi harus .unwrap().value_or(Path("")) biar dapet Path-nya!
+              # CUMA ganti unwrapOrDefault() -> unwrap().value_or(...), 1X DOANG!
+              # JANGAN ada gantian ke-2 yang nimpa res.unwrap() lagi, itu yang bikin double di #66!
               t = t.replace('res.unwrapOrDefault()', 'res.unwrap().value_or(asp::fs::Path(""))')
-              t = t.replace('res.unwrapOrDefault();', 'res.unwrap().value_or(asp::fs::Path(""));')
-              # Kalo masih ada Path path = res.unwrap() (tanpa value_or), benerin juga!
-              t = t.replace('asp::fs::Path path = res.unwrap();', 'asp::fs::Path path = res.unwrap().value_or(asp::fs::Path(""));')
-              t = t.replace('asp::fs::Path path = res.unwrap()', 'asp::fs::Path path = res.unwrap().value_or(asp::fs::Path(""))')
               if t!=o:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY26
+          echo "=== PATCH 27 FIX BUILD #66: Collapse value_or double jadi single! ==="
+          python3 << 'PY27'
+          import pathlib
+          for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
+              p = pathlib.Path(name)
+              if not p.exists(): continue
+              t = p.read_text(); o=t
+              # Kalo masih ada double gara-gara patch lama: value_or(...).value_or(...) -> value_or(...) 1X!
+              # Ulangi sampe gak ada double lagi (kalo triple dll)!
+              while '.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))' in t:
+                  t = t.replace('.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))', '.value_or(asp::fs::Path(""))')
+              if t!=o:
+                  p.write_text(t)
+                  print(f"PATCHED {name}")
+          PY27
           echo "=== VERIFIKASI ==="
           echo -n "unwrapOrDefault sisa (harus 0): "; grep -rn "unwrapOrDefault" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
-          echo -n "value_or Path baru: "; grep -n "value_or(asp::fs::Path" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
+          echo -n "value_or double sisa (harus 0): "; grep -rn "value_or.*value_or" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
+          echo -n "value_or single baru: "; grep -n "value_or(asp::fs::Path" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

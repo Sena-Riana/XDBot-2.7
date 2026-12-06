@@ -6,27 +6,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V11 COMBO - YML Lama + V9 + ARTIFAK
+      - name: Unzip + Auto Patch V12 - Balikin CCTextInputNode + Artifak Cuma 1
         run: |
           ls -la
           unzip -o src.zip
-          ls -la src/
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
           find src -type f \( -name "*.hpp" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|asp/fs/Dir\.hpp|asp/fs/Path.hpp|g' {} +
           mkdir -p src/asp/fs
           printf '#pragma once\n#include <asp/fs/Path.hpp>\nnamespace asp::fs { using Dir = Path; }\n' > src/asp/fs/Dir.hpp
           echo "=== PATCH 2: HEX json.hpp ==="
-          python3 << 'PYEOF_HEX'
+          python3 << 'PYHEX'
           import pathlib, re
           p = pathlib.Path('src/gdr/json.hpp')
           if p.exists():
-              t = p.read_text(); orig = t
+              t = p.read_text(); o=t
               t = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x' + m.group(1) + ',', t)
-              if t != orig: p.write_text(t); print('json.hpp HEX fixed')
-          PYEOF_HEX
+              if t!=o: p.write_text(t); print('json HEX fixed')
+          PYHEX
           echo "=== PATCH 3: Timpa events.hpp ==="
-          python3 << 'PYEOF'
+          python3 << 'PYEV'
           import pathlib
           p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
           content = r'''#pragma once
@@ -79,18 +78,18 @@ jobs:
           }
           '''
           p.write_text(content); print('events.hpp replaced')
-          PYEOF
-          echo "=== PATCH 4: Popup<> -> Popup + V11 includes.hpp:82 ==="
+          PYEV
+          echo "=== PATCH 4: Popup<> -> Popup ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
-          python3 << 'PYV11_POPUP'
+          python3 << 'PYPOP'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp'))+list(pathlib.Path('src').rglob('*.cpp')):
               t=fp.read_text(errors='ignore'); o=t
               t=re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t); t=re.sub(r'\bPopup<[^>]*>', 'Popup', t)
-              if t!=o: fp.write_text(t); print(f'V11 Popup di {fp}')
-          PYV11_POPUP
+              if t!=o: fp.write_text(t)
+          PYPOP
           echo "=== PATCH 5: gd:: + layout_mode ==="
-          python3 << 'PYEOF2'
+          python3 << 'PY5'
           import pathlib, re
           for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in p.name: continue
@@ -101,10 +100,10 @@ jobs:
               t = p.read_text()
               t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel * level, bool b1)', t)
               t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              p.write_text(t); print('layout_mode.cpp fixed')
-          PYEOF2
-          echo "=== PATCH 6: clickbot.cpp + exists() 1+2 argumen ==="
-          python3 << 'PYEOF3'
+              p.write_text(t)
+          PY5
+          echo "=== PATCH 6: clickbot + exists ==="
+          python3 << 'PY6'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
@@ -118,43 +117,43 @@ jobs:
               t = t.replace('ClickSetting settings = id->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);')
               t = t.replace('ClickSetting settings = name->getSavedValue<ClickSetting>(PLACEHOLDER);', 'ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);')
               t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
-              p.write_text(t); print('clickbot.cpp fixed v2')
+              p.write_text(t)
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
-              txt = fp.read_text(errors='ignore'); orig=txt
+              txt = fp.read_text(errors='ignore'); o=txt
               txt = re.sub(r'(?:asp::fs::exists|std::filesystem::exists)\s*\(\s*([\w\.\-\>]+)\s*,\s*([\w]+)\s*\)', r'std::filesystem::exists(std::filesystem::path(\1.string()), \2)', txt)
               txt = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
-              if txt != orig: fp.write_text(txt); print(f'fixed exists V11 in {fp}')
-          PYEOF3
-          echo "=== PATCH 7 V11: Label - GANTI, BUKAN HAPUS! ==="
-          python3 << 'PYEOF4'
+              if txt!=o: fp.write_text(txt)
+          PY6
+          echo "=== PATCH 7: Label - GANTI, BUKAN HAPUS ==="
+          python3 << 'PY7'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); orig = t
+              t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
               t = re.sub(r'(\b[\w\.]+)->updateLabel\s*\(\s*\)\s*;', r'\1->setString(\1->getString());', t)
               t = re.sub(r'(\b[\w\.]+)\.updateLabel\s*\(\s*\)\s*;', r'\1.setString(\1.getString());', t)
               t = re.sub(r'->updateLabel\s*\(', '->setString(', t)
               t = re.sub(r'\.updateLabel\s*\(', '.setString(', t)
               t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
-              if t != orig: fp.write_text(t); print(f'fixed Label V11 in {fp}')
-          PYEOF4
-          echo "=== PATCH 8 V11: STATIC_CREATE TULIS ULANG DARI 0 + macro.cpp ==="
-          python3 << 'PYEOF5'
+              if t!=o: fp.write_text(t)
+          PY7
+          echo "=== PATCH 8: STATIC_CREATE TULIS ULANG + macro.cpp ==="
+          python3 << 'PY8'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); orig = t
+              t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
               t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
               if fp.name=='render_settings_layer.cpp':
                   t = re.sub(r'(void\s+RenderSettingsLayer::setup\s*\(\s*\)\s*\{.*?)(return true;)', lambda m: m.group(1)+'return;', t, flags=re.DOTALL)
-              if t != orig: fp.write_text(t); print(f'fixed setup V11 in {fp}')
+              if t!=o: fp.write_text(t)
           p = pathlib.Path('src/includes.hpp')
           if p.exists():
               t = p.read_text()
-              lines = t.split('\n'); out=[]; i=0; replaced=False
+              lines = t.split('\n'); out=[]; i=0; rep=False
               while i < len(lines):
                   if lines[i].strip().startswith('#define STATIC_CREATE'):
                       while i < len(lines) and lines[i].rstrip().endswith('\\'): i+=1
@@ -169,57 +168,59 @@ jobs:
                       out.append('        CC_SAFE_DELETE(ret); \\')
                       out.append('        return nullptr; \\')
                       out.append('    }')
-                      replaced=True
+                      rep=True
                   else:
                       out.append(lines[i]); i+=1
-              if replaced:
+              if rep:
                   t='\n'.join(out)
                   t=t.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
                   t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
-                  p.write_text(t); print('STATIC_CREATE V11 ditulis ulang + Popup di includes.hpp dibenerin!')
+                  p.write_text(t)
           p = pathlib.Path('src/macro.cpp')
           if p.exists():
               t = p.read_text()
-              t = t.replace('asp::fs::remove(path.string() + ".gdr", ec);', 'std::filesystem::remove(path.string() + ".gdr", ec);')
               t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
               t = t.replace('std::wstring widePath = Utils::widen(path);', 'std::string widePath = path;')
               t = t.replace('if (widePath == L"Widen Error")', 'if (widePath.empty())')
               t = t.replace('std::ofstream f(widePath, std::ios::binary);', 'std::ofstream f(path, std::ios::binary);')
               t = t.replace('std::ifstream file(Utils::widen(path.string()));', 'std::ifstream file(path.string());')
               t = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', t)
-              p.write_text(t); print('macro.cpp fixed')
-          PYEOF5
+              p.write_text(t)
+          PY8
           echo "=== PATCH 9: Hapus override setup ==="
-          python3 << 'PYEOF6'
+          python3 << 'PY9'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); orig = t
+              t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
               t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
-              if t != orig: fp.write_text(t); print(f'fixed setup override in {fp}')
-          PYEOF6
-          echo "=== PATCH 10 V11: NineSlice + initAnchored + TextInput + CCARRAY ==="
-          python3 << 'PYEOF7'
+              if t!=o: fp.write_text(t)
+          PY9
+          echo "=== PATCH 10: NineSlice + initAnchored + TextInput GEODE SAJA (BUKAN CCTextInputNode!) ==="
+          python3 << 'PY10'
           import pathlib, re
           p = pathlib.Path('src/utils/utils.hpp')
           if p.exists():
               t = p.read_text()
               if 'NineSlice' not in t:
                   t = t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);', 'static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);')
-                  p.write_text(t); print('utils.hpp NineSlice added')
+                  p.write_text(t)
           p = pathlib.Path('src/utils/utils.cpp')
           if p.exists():
               t = p.read_text()
               if 'NineSlice' not in t:
                   t += '\nvoid Utils::setBackgroundColor(geode::NineSlice* bg) {\n    cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");\n    if (color == ccc3(51, 68, 153)) color = ccc3(255, 255, 255);\n    bg->setColor(color);\n}\n'
-                  p.write_text(t); print('utils.cpp NineSlice added')
+                  p.write_text(t)
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); orig = t
+              # V12: JANGAN sentuh render_settings_layer.cpp di patch ini! Itu CCTextInputNode, bukan geode::TextInput! Di-handle di PATCH 13!
+              if fp.name=='render_settings_layer.cpp' or fp.name=='render_settings_layer.hpp': continue
+              t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
               t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
               t = t.replace(', public TextInputDelegate', '').replace(', TextInputDelegate', '')
+              # TextInput GEODE saja: geode::TextInput punya setCallback/setFilter. CCTextInputNode JANGAN!
               if 'setAllowedChars' in t: t = t.replace('->setAllowedChars(', '->setFilter(')
               if 'setDelegate' in t:
                   if 'textInputChanged' in t: t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ this->textInputChanged(s); });', t)
@@ -242,39 +243,94 @@ jobs:
               if 'keyBackClicked()' in t: t = t.replace('->keyBackClicked()','->onClose(nullptr)').replace('.keyBackClicked()','.onClose(nullptr)')
               if 'defocus()' in t: t = t.replace('defocus()','unfocus()')
               if 'getNormalImage()' in t: t = re.sub(r'->getNormalImage\(\)->','->',t)
-              if t != orig: fp.write_text(t); print(f'fixed PATCH10 V11 in {fp}')
-          PYEOF7
-          echo "=== PATCH 12 V11: Popup + setup + textChanged ==="
-          python3 << 'PYEOF9'
+              if t!=o: fp.write_text(t)
+          PY10
+          echo "=== PATCH 11: Debug ClickSetting ==="
+          python3 << 'PY11'
+          import pathlib
+          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore')
+              if 'struct ClickSetting' in t:
+                  print(f'--- ClickSetting in {fp} ---')
+                  idx = t.find('ClickSetting')
+                  print(t[max(0,idx-500):idx+1500])
+          PY11
+          echo "=== PATCH 12: Popup + setup + textChanged ==="
+          python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); orig = t
+              if fp.name=='render_settings_layer.cpp': continue
+              t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
               t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
               t = re.sub(r'\b(void|bool)\s+setup\s*\([^)]*\)\s*override', r'\1 setup()', t)
               t = re.sub(r'::setup\s*\([^)]*\)\s*override', r'::setup()', t)
               t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
-              t = re.sub(r'(textChanged\s*\([^)]*\)\s*)override', r'\1', t)
-              if t != orig: fp.write_text(t); print(f'fixed PATCH12 V11 in {fp}')
-          PYEOF9
-          echo "=== PATCH 13 V11: autoclicker create() ==="
-          python3 << 'PYEOF10'
+              if t!=o: fp.write_text(t)
+          PY12
+          echo "=== PATCH 13 V12 BARU: BALIKIN CCTextInputNode DI render_settings_layer.cpp KE ORI GD! ==="
+          python3 << 'PY13'
+          import pathlib, re
+          p = pathlib.Path('src/ui/render_settings_layer.cpp')
+          if p.exists():
+              t = p.read_text(); print('--- SEBELUM V12 render_settings_layer.cpp (baris 217-250) ---')
+              ls=t.split('\n')
+              for n in [217,218,238,247,249,309,351,359]:
+                  if 0<n<=len(ls): print(f'{n}: {ls[n-1].strip()[:180]}')
+              # BALIKIN: setFilter -> setAllowedChars (CCTextInputNode gak punya setFilter!)
+              t = t.replace('->setFilter(', '->setAllowedChars(')
+              # BALIKIN: setCallback(lambda string) -> setDelegate(this) (CCTextInputNode gak punya setCallback!)
+              # Pola: XXX->setCallback([this](std::string const& s){ this->textChanged(s); }); -> XXX->setDelegate(this);
+              t = re.sub(r'->setCallback\s*\(\s*\[this\]\s*\(\s*std::string const&\s*\w+\s*\)\s*\{\s*this->textChanged\s*\(\s*\w+\s*\)\s*;\s*\}\s*\)\s*;', '->setDelegate(this);', t)
+              # Kalo masih ada sisa setCallback generic di file ini, balikin juga ke setDelegate!
+              t = re.sub(r'->setCallback\s*\([^;]*?\)\s*;', '->setDelegate(this);', t)
+              # m_placeholderLabel (private di 6.1) -> getPlaceholderLabel()
+              t = t.replace('->m_placeholderLabel', '->getPlaceholderLabel()')
+              t = t.replace('.m_placeholderLabel', '.getPlaceholderLabel()')
+              # textChanged yang keubah jadi textChanged(string) -> balikin ke textChanged(CCTextInputNode*)
+              # Di .cpp: void RenderSettingsLayer::textChanged(std::string const& ...) -> void RenderSettingsLayer::textChanged(CCTextInputNode* ...)
+              t = re.sub(r'textChanged\s*\(\s*std::string const&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', t)
+              t = re.sub(r'textChanged\s*\(\s*const std::string&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', t)
+              # Pastiin CCTextInputDelegate di-include / di-inherit: kalo class-nya gak inherit CCTextInputDelegate, setDelegate(this) bakal error! Tambahin inherit-nya di .hpp!
+              p.write_text(t); print('V12 render_settings_layer.cpp dibalikin ke CCTextInputNode ori!')
+          # .hpp-nya: pastiin RenderSettingsLayer inherit CCTextInputDelegate + textChanged signature-nya CCTextInputNode*
+          hpp = pathlib.Path('src/ui/render_settings_layer.hpp')
+          if hpp.exists():
+              ht = hpp.read_text(); o=ht
+              # textChanged(string) -> textChanged(CCTextInputNode*)
+              ht = re.sub(r'textChanged\s*\(\s*std::string const&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', ht)
+              ht = re.sub(r'textChanged\s*\(\s*const std::string&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', ht)
+              # Kalo class belum inherit CCTextInputDelegate, tambahin!
+              if 'CCTextInputDelegate' not in ht and 'class RenderSettingsLayer' in ht:
+                  ht = re.sub(r'(class RenderSettingsLayer\s*:\s*public\s+[^\{]+)', r'\1, public CCTextInputDelegate', ht)
+                  # Kalo masih gak ketemu pola, coba pola sederhana
+                  if 'CCTextInputDelegate' not in ht:
+                      ht = ht.replace('class RenderSettingsLayer : public geode::Popup', 'class RenderSettingsLayer : public geode::Popup, public CCTextInputDelegate')
+                      ht = ht.replace('class RenderSettingsLayer : public Popup', 'class RenderSettingsLayer : public Popup, public CCTextInputDelegate')
+              if ht!=o: hpp.write_text(ht); print('V12 render_settings_layer.hpp textChanged + CCTextInputDelegate dibenerin!')
+          # record_layer.hpp warning textChanged override - biarin, itu warning doang, bukan error!
+          print('PATCH 13 V12 done')
+          PY13
+          echo "=== PATCH 14: autoclicker create() ==="
+          python3 << 'PY14'
           import pathlib, re
           p = pathlib.Path('src/hacks/autoclicker.cpp')
           if p.exists():
               t = p.read_text(); ls=t.split('\n')
               if len(ls)>=15: print(f"autoclicker.cpp:15 = {ls[14].strip()[:200]}")
               t2 = re.sub(r'(::create\s*\(\s*[^,()]+)\s*\)', r'\1, this, nullptr)', t)
-              if t!=t2: p.write_text(t2); print('autoclicker create() V11 dibenerin!')
-          PYEOF10
-          echo "=== VERIFIKASI V11 ==="
+              if t!=t2: p.write_text(t2)
+          PY14
+          echo "=== VERIFIKASI V12 ==="
           echo -n "Popup<> sisa (harus 0): "; grep -rn "Popup<>" src/ --include="*.hpp" --include="*.cpp" | wc -l
-          echo -n "Dir.hpp sisa (harus 0): "; grep -r "asp/fs/Dir.hpp" src/ 2>/dev/null | grep -v "src/asp/fs/Dir.hpp" | wc -l
-          echo -n ".c_str() STATIC_CREATE sisa (harus 0): "; grep -n "init(width, height).c_str" src/includes.hpp | wc -l
-          echo -n "updateLabel sisa (harus 0): "; grep -rn "updateLabel" src/ --include="*.hpp" --include="*.cpp" | wc -l
+          echo -n "setFilter di render_settings (harus 0, itu CCTextInputNode!): "; grep -n "setFilter" src/ui/render_settings_layer.cpp | wc -l
+          echo -n "setCallback di render_settings (harus 0): "; grep -n "setCallback" src/ui/render_settings_layer.cpp | wc -l
+          echo -n "setDelegate di render_settings (harus >0): "; grep -n "setDelegate" src/ui/render_settings_layer.cpp | wc -l
+          echo -n "setAllowedChars di render_settings (harus >0): "; grep -n "setAllowedChars" src/ui/render_settings_layer.cpp | wc -l
+          echo -n "m_placeholderLabel sisa (harus 0): "; grep -n "m_placeholderLabel" src/ui/render_settings_layer.cpp | wc -l
+          echo -n "getPlaceholderLabel baru (harus >0): "; grep -n "getPlaceholderLabel" src/ui/render_settings_layer.cpp | wc -l
           echo -n "setup() override sisa (harus 0): "; grep -rn "setup() override" src/ --include="*.hpp" --include="*.cpp" | wc -l
-          echo "--- ISI includes.hpp:82 ---"; sed -n '80,85p' src/includes.hpp
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:
@@ -286,12 +342,12 @@ jobs:
       - name: Cek Hasil Build + Cari File .geode
         if: always()
         run: |
-          echo "=== CARI FILE .geode HASIL BUILD ==="
+          echo "=== CARI FILE .geode ==="
           find . -name "*.geode" -type f 2>/dev/null | head -n 20
-          ls -lh build/*.geode 2>/dev/null || echo "build/*.geode belum ada, cek build/ ..."
+          ls -lh build/*.geode 2>/dev/null || echo "build/*.geode belum ada"
           ls -lh build/ 2>/dev/null | head -n 30
           find build -name "*.geode" -exec ls -lh {} \; 2>/dev/null || echo "Belum ada .geode di build/"
-      - name: Upload Artifak - File .geode
+      - name: Upload Artifak - File .geode (CUMA 1 ARTIFAK!)
         uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -301,17 +357,13 @@ jobs:
             build/*.geode
             *.geode
           if-no-files-found: warn
-      - name: BUILD ULANG -k 0 + LAPORAN AKHIR + ARTIFAK LOG
+      - name: BUILD ULANG -k 0 + LAPORAN AKHIR (LOG SEBAGAI TEXT, GAK USAH DOWNLOAD!)
         if: always()
         run: |
           if [ ! -d build ]; then echo "❌ Folder build GAK ADA"; exit 1; fi
           cmake --build build -- -k 0 > /tmp/all_build.log 2>&1 || true
           ERROR_COUNT=$(grep -c "error:" /tmp/all_build.log || true)
           echo "Jumlah baris error: $ERROR_COUNT"
-          mkdir -p artifacts
-          cp /tmp/all_build.log artifacts/build.log 2>/dev/null || true
-          find build -name "*.geode" -exec cp {} artifacts/ \; 2>/dev/null || true
-          ls -lh artifacts/
           if [ "$ERROR_COUNT" = "0" ]; then
             echo "✅✅✅ SUKSES! GAK ADA ERROR!"
             find build -name "*.geode" -exec ls -lh {} \;
@@ -322,12 +374,3 @@ jobs:
             grep -n -A 5 "error:" /tmp/all_build.log | head -n 1000
             exit 1
           fi
-      - name: Upload Artifak - Log Build
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: xdbot-build-log
-          path: |
-            artifacts/build.log
-            /tmp/all_build.log
-          if-no-files-found: warn

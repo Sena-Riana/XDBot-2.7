@@ -179,32 +179,58 @@ jobs:
           PY5
           python3 << 'PY6'
           import pathlib, re
-          # PATCH 25 BARU: Fix BUILD #38 - asp::fs di renderer.cpp gak ada di ASP2
           for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t=fp.read_text(errors='ignore'); o=t
-              # exists / remove / rename -> std::filesystem
               t=t.replace('asp::fs::exists','std::filesystem::exists')
               t=t.replace('asp::fs::remove','std::filesystem::remove')
               t=t.replace('asp::fs::rename','std::filesystem::rename')
               t=re.sub(r'Utils::widen\(([^)]+)\)',r'\1',t)
-              # parent_path + filename di asp::fs::Path -> std::filesystem::path
-              # Baris 441 renderer.cpp: asp::fs::Path tempPath = asp::fs::Path(path).parent_path() / ("temp_" + asp::fs::Path(path).filename().string());
               t=re.sub(r'asp::fs::Path\s+tempPath\s*=\s*asp::fs::Path\(path\)\.parent_path\(\)\s*/\s*\(\s*"temp_"\s*\+\s*asp::fs::Path\(path\)\.filename\(\)\.string\(\)\s*\);', 'auto tempPath = std::filesystem::path(path).parent_path() / ("temp_" + std::filesystem::path(path).filename().string());', t)
               t=re.sub(r'asp::fs::Path\(path\)\.parent_path\(\)', 'std::filesystem::path(path).parent_path()', t)
               t=re.sub(r'asp::fs::Path\(path\)\.filename\(\)\.string\(\)', 'std::filesystem::path(path).filename().string()', t)
-              # Sisa: asp::fs::Path(...) yang dipake buat filesystem ops -> std::filesystem::path(...)
-              # Jangan ubah yang dipake buat API Geode (misal asp::fs::Path di events.hpp / fungsi Geode) - cuma di renderer.cpp kita ubah parent/filename di atas
               if t!=o: fp.write_text(t); print(f'PATCH25 fixed {fp}')
-          # Cek renderer.cpp
-          p=pathlib.Path('src/renderer/renderer.cpp')
-          if p.exists():
-              print('=== CEK renderer.cpp masih ada asp::fs::exists/remove/rename/parent_path? ===')
-              for i,l in enumerate(p.read_text().splitlines(),1):
-                  if 'asp::fs::exists' in l or 'asp::fs::remove' in l or 'asp::fs::rename' in l or 'parent_path()' in l and 'std::filesystem' not in l: print(f'{i}: {l.strip()}')
-              print('=== END CEK ===')
-          print('PATCH 25 done - fix BUILD #38!')
+          print('PATCH 25 done')
           PY6
+          python3 << 'PY7'
+          import pathlib, re
+          # PATCH 26 BARU: Fix BUILD #39 - clickbot_layer.cpp 5 error
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              # 1. filename().string() di asp::fs::Path -> lewat std::filesystem::path(.string())
+              t=t.replace('settings.path.filename().string()','std::filesystem::path(settings.path.string()).filename().string()')
+              t=re.sub(r'(\w+(?:\.path)?)\.filename\(\)\.string\(\)', r'std::filesystem::path(\1.string()).filename().string()', t)
+              # 2. std::filesystem::exists(asp::fs::Path) -> .string() dulu, atau .exists()
+              t=t.replace('std::filesystem::exists(settings.path)','std::filesystem::exists(settings.path.string())')
+              t=re.sub(r'std::filesystem::exists\((\w+(?:\.\w+)?\.path)\)', r'std::filesystem::exists(\1.string())', t)
+              # 3. Hapus SEMUA updateLabel() - yang kelewat PATCH lama: labels[i]->, label->, dll
+              lines=t.split('\n'); nl=[]
+              for line in lines:
+                  if 'updateLabel()' in line: continue
+                  nl.append(line)
+              t='\n'.join(nl)
+              # 4. Sisa initAnchored: ret->init(...).c_str())) -> ret->init(...)
+              t=re.sub(r'\(ret->init\(([^)]+)\)\.c_str\(\)\)\)', r'(ret->init(\1))', t)
+              t=re.sub(r'->init\(([^)]+)\)\.c_str\(\)', r'->init(\1)', t)
+              t=t.replace('if (ret->init(250, 173).c_str()))','if (ret->init(250, 173))')
+              # 5. setup() di clickbot_layer: bool -> void + hapus return true di setup
+              if 'clickbot_layer' in fp.name:
+                  t=t.replace('bool ClickSettingsLayer::setup()','void ClickSettingsLayer::setup()')
+                  t=t.replace('bool setup()','void setup()')
+                  # Hapus return true; yang ada di dalam setup() - cari blok setup sampe } berikutnya
+                  t=re.sub(r'(void\s+ClickSettingsLayer::setup\(\)\s*\{[^}]*?)return true;\s*\n', r'\1', t, flags=re.DOTALL)
+                  t=re.sub(r'(void\s+setup\(\)\s*\{[^}]*?)return true;\s*\n', r'\1', t, flags=re.DOTALL)
+              if t!=o: fp.write_text(t); print(f'PATCH26 fixed {fp}')
+          # Cek khusus clickbot_layer.cpp
+          p=pathlib.Path('src/ui/clickbot_layer.cpp')
+          if p.exists():
+              print('=== CEK clickbot_layer.cpp ===')
+              for i,l in enumerate(p.read_text().splitlines(),1):
+                  if 'updateLabel' in l or 'filename().string()' in l or 'exists(settings.path)' in l or '.c_str()))' in l or 'bool ClickSettingsLayer::setup' in l: print(f'{i}: {l.strip()}')
+              print('=== END CEK ===')
+          print('PATCH 26 done - fix BUILD #39!')
+          PY7
           ls -la
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

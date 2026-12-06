@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V20 - Full Geode 5 ke 6.1 + Fix BUILD #59 Global
+      - name: Unzip + Auto Patch V21 - Full Geode 5 ke 6.1 + Fix BUILD #60
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -181,7 +181,7 @@ jobs:
                   t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
                   p.write_text(t)
           PY8
-          echo "=== PATCH 9: Hapus override setup ==="
+          echo "=== PATCH 9: Hapus override setup (cuma setup() kosong!) ==="
           python3 << 'PY9'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -225,7 +225,7 @@ jobs:
                   idx = t.find('ClickSetting')
                   print(t[max(0,idx-500):idx+1500])
           PY11
-          echo "=== PATCH 12: Popup + setup ==="
+          echo "=== PATCH 12 FIX BUILD #60: Hapus override DOANG, argumen setup JANGAN DIBUANG! ==="
           python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -235,9 +235,10 @@ jobs:
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
               t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
-              t = re.sub(r'\b(void|bool)\s+setup\s*\([^)]*\)\s*override', r'\1 setup()', t)
-              t = re.sub(r'::setup\s*\([^)]*\)\s*override', r'::setup()', t)
-              t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
+              # FIX: setup(args) override -> setup(args) , KEEP ARGS! Jangan jadi setup()!
+              t = re.sub(r'\b(void|bool)\s+setup\s*\(([^)]*)\)\s*override', r'\1 setup(\2)', t)
+              t = re.sub(r'::setup\s*\(([^)]*)\)\s*override', r'::setup(\1)', t)
+              t = re.sub(r'(setup\s*\([^)]*\)\s*)override', r'\1', t)
               if t!=o: fp.write_text(t)
           PY12
           echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
@@ -335,49 +336,61 @@ jobs:
               t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(std::string', r'geode::listenForSettingChanges<std::string>("\1", +[](std::string', t)
               if t!=o: fp.write_text(t)
           PY19
-          echo "=== PATCH 20 FIX BUILD #59: GLOBAL - getNormalImage + TextInput setDelegate + Path optional + CCLayer onClose + asp::fs::remove ==="
+          echo "=== PATCH 20 FIX: GLOBAL getNormalImage + TextInput setDelegate + Path optional + CCLayer onClose + asp::fs::remove ==="
           python3 << 'PY20'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              # 1. GLOBAL: Button getNormalImage -> langsung Button-nya! Berlaku SEMUA FILE, bukan cuma record_layer!
               t = re.sub(r'(\w+)->getNormalImage\(\)->', r'\1->', t)
               t = re.sub(r'(\w+)\.getNormalImage\(\)\.', r'\1.', t)
-              # 2. GLOBAL: TextInput setDelegate -> HAPUS! TextInput v6 gak punya setDelegate!
-              # Tapi JANGAN hapus CCTextInputNode setDelegate (argsInput dll yang bukan TextInput)!
-              # Caranya: hapus line yang variabelnya *Input dan TextInput (searchInput, pageInput, frameInput, fadeInInput, dll)
               lines = t.split('\n'); out=[]
               for line in lines:
-                  if re.search(r'\b(searchInput|pageInput|frameInput|fadeInInput|fadeOutInput|extensionInput|argsInput|audioArgsInput|videoArgsInput|secondsInput)\s*->\s*setDelegate\s*\(', line):
-                      # Cek: kalo ini TextInput (searchInput, pageInput, dll yang di v6 jadi TextInput), hapus!
-                      # Kalo ini CCTextInputNode (argsInput di render_settings yang masih CCTextInputNode), KEEP!
-                      # Di load_macro_layer, searchInput itu TextInput -> hapus!
-                      # Di render_settings, argsInput itu CCTextInputNode -> keep!
-                      if 'searchInput' in line or 'pageInput' in line or 'frameInput' in line or 'fadeInInput' in line or 'fadeOutInput' in line or 'extensionInput' in line:
-                          out.append('// V6 removed TextInput setDelegate: ' + line.strip())
-                          continue
+                  if re.search(r'\b(searchInput|pageInput|frameInput|fadeInInput|fadeOutInput|extensionInput)\s*->\s*setDelegate\s*\(', line):
+                      out.append('// V6 removed TextInput setDelegate: ' + line.strip())
+                      continue
                   out.append(line)
               t = '\n'.join(out)
-              # 3. Path optional: filename().string() -> filename()->string() , extension().string() -> extension().value_or("")
               t = re.sub(r'\.filename\(\)\.string\(\)', r'.filename()->string()', t)
-              t = re.sub(r'\.extension\(\)\.string\(\)', r'.extension().value_or("")', t)
-              t = re.sub(r'\.filename\(\)\.string', r'.filename()->string', t)
-              # 4. CCLayer onClose -> removeFromParent! (onClose cuma buat Popup!)
-              # Di load_macro_layer, loadLayer itu CCLayer* -> ganti onClose jadi removeFromParent
+              # FIX V20: extension().value_or("") -> std::string(...) biar bisa di-assign ke std::string!
+              t = re.sub(r'\.extension\(\)\.string\(\)', r'std::string(\.extension\(\)\.value_or\(""\)\)', t)
+              # Yang udah jadi value_or("") di V20, bungkus std::string juga kalo di-assign ke std::string!
+              t = t.replace('path.extension().value_or("")', 'std::string(path.extension().value_or(""))')
+              t = t.replace('.extension().value_or("")', 'std::string(.extension().value_or(""))')
+              # Benerin yang ke-double bungkus
+              t = t.replace('std::string(std::string(', 'std::string(')
               if fp.name == 'load_macro_layer.cpp':
                   t = t.replace('loadLayer->onClose(nullptr)', 'loadLayer->removeFromParent()')
-                  t = t.replace('loadLayer->onClose(nullptr);', 'loadLayer->removeFromParent();')
-              # 5. asp::fs::remove(path, ec) -> Path(path).remove()
               t = re.sub(r'asp::fs::remove\s*\(\s*([^,]+?)\s*,\s*[^)]+?\)', r'asp::fs::Path(\1).remove()', t)
               t = re.sub(r'asp::fs::remove\s*\(\s*([^)]+?)\s*\)', r'asp::fs::Path(\1).remove()', t)
               if t!=o: fp.write_text(t)
           PY20
+          echo "=== PATCH 21 FIX BUILD #60: widen + extension string + Path.remove -> std::remove + setup args ==="
+          python3 << 'PY21'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              # 1. Utils::widen(x) -> x (Android ofstream/ifstream gak bisa wstring!)
+              t = re.sub(r'Utils::widen\s*\(\s*(.+?)\s*\)', r'\1', t)
+              t = re.sub(r'widen\s*\(\s*(.+?)\s*\)', r'\1', t)
+              # 2. extension value_or -> std::string(...) yang bener (benerin hasil PATCH 20 yang ke-double)
+              t = t.replace('std::string(.extension().value_or(""))', 'std::string(path.extension().value_or(""))')
+              t = re.sub(r'std::string\s*\(\s*path\.extension\(\)\.value_or\(""\)\s*\)', 'std::string(path.extension().value_or(""))', t)
+              # 3. Path.remove() -> std::remove() dari <cstdio>! asp gak punya remove!
+              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(\1)', t)
+              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\s*\(\s*\)', r'std::remove(\1)', t)
+              # Tambahin #include <cstdio> kalo ada std::remove tapi belum ada include-nya
+              if 'std::remove(' in t and '#include <cstdio>' not in t and '#include <stdio.h>' not in t:
+                  t = '#include <cstdio>\n' + t
+              # 4. Benerin subText yang masih string_view: autosave ? "Auto Save" : std::string(...)
+              t = re.sub(r'std::string\s+subText\s*=\s*autosave\s*\?\s*"Auto Save"\s*:\s*path\.extension\(\)\.value_or\(""\)', 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""))', t)
+              if t!=o: fp.write_text(t)
+          PY21
           echo "=== VERIFIKASI ==="
-          echo -n "getNormalImage sisa (harus 0): "; grep -rn "getNormalImage" src/ | grep -v "V6 removed" | wc -l
-          echo -n "TextInput setDelegate sisa: "; grep -rn "searchInput->setDelegate\|pageInput->setDelegate" src/ | grep -v "V6 removed" | wc -l
-          echo -n "asp::fs::remove sisa (harus 0): "; grep -rn "asp::fs::remove" src/ | wc -l
-          echo -n "loadLayer onClose sisa (harus 0): "; grep -rn "loadLayer->onClose" src/ | wc -l
+          echo -n "widen sisa (harus 0): "; grep -rn "Utils::widen" src/ | wc -l
+          echo -n "Path.remove sisa (harus 0): "; grep -rn "\.remove()" src/ | wc -l
+          echo -n "setup() kosong di load_macro_layer (harus 0): "; grep -n "LoadMacroLayer::setup()" src/ui/load_macro_layer.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

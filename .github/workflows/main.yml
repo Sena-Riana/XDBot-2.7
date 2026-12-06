@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V24 - Full Geode 5 ke 6.1 + Fix BUILD #63
+      - name: Unzip + Auto Patch V25 - Full Geode 5 ke 6.1 + Fix BUILD #64
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -136,7 +136,6 @@ jobs:
               t = re.sub(r'->updateLabel\s*\(', '->setString(', t)
               t = re.sub(r'\.updateLabel\s*\(', '.setString(', t)
               t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
-              # FIX #63: setString() kosong -> setString("")!
               t = t.replace('->setString();', '->setString("");')
               t = t.replace('.setString();', '.setString("");')
               if t!=o: fp.write_text(t)
@@ -428,39 +427,52 @@ jobs:
               t = t.replace('[this](geode::Result<asp::fs::Path>* res)', '[this](auto res)')
               if t!=o: fp.write_text(t)
           PY23
-          echo "=== PATCH 24 FIX BUILD #63: dispatchKeyboardMSG 4 args + init))) -> init)) + file::pick spawn! ==="
+          echo "=== PATCH 24 FIX: dispatchKeyboardMSG 4 args + init))) -> init)) + file::pick spawn! ==="
           python3 << 'PY24'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              # 1. dispatchKeyboardMSG(a,b,c) -> dispatchKeyboardMSG(a,b,c, 0.0)
               t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
-              # 2. if (ret->init(a,b))) -> if (ret->init(a,b)) , kurung kelebihan 1!
               t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\s*\)\s*\)', r'if (ret->init(\1))', t)
               t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\)\)', r'if (ret->init(\1))', t)
-              # 3. setString() kosong -> setString("") (lagi, buat yang kelewat PATCH 7!)
               t = t.replace('->setString();', '->setString("");')
-              # 4. file::pick(...).then -> geode::async::spawn(file::pick(...), lambda)
-              # Caranya 2 langkah biar tutupnya }) tetep pas:
-              # file::pick( -> geode::async::spawn(file::pick(
-              # .then([this] -> , [this]
-              # Hasil: geode::async::spawn(file::pick(...), [this](auto res) { ... });
-              # Tutupnya }) sama kayak spawn, jadi gak perlu ubah tutup!
               if 'file::pick(' in t:
                   t = t.replace('file::pick(', 'geode::async::spawn(file::pick(')
                   t = t.replace('.then([this]', ', [this]')
                   t = re.sub(r'\.then\s*\(\s*\[this\]', ', [this]', t)
-                  # Kalo masih ada .listen yang kelewat PATCH 23, ganti juga!
                   t = t.replace('.listen([this]', ', [this]')
                   t = re.sub(r'\.listen\s*\(\s*\[this\]', ', [this]', t)
               if t!=o: fp.write_text(t)
           PY24
+          echo "=== PATCH 25 FIX BUILD #64: spawn res itu VALUE, bukan POINTER! res-> -> res. ==="
+          python3 << 'PY25'
+          import pathlib
+          for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
+              p = pathlib.Path(name)
+              if not p.exists(): continue
+              t = p.read_text(); o=t
+              # Di dalam lambda spawn, res itu Result<optional<Path>> VALUE, bukan pointer!
+              # Jadi res->isOk(), res->unwrap(), res->getValue() -> res.isOk(), res.unwrap(), res.value()
+              # CUMA ganti res-> jadi res. di 2 file ini, yang res-nya dari spawn!
+              # res di file lain (yang bukan spawn) jangan disentuh, makanya cuma 2 file ini!
+              t = t.replace('res->isOk()', 'res.isOk()')
+              t = t.replace('res->isErr()', 'res.isErr()')
+              t = t.replace('res->unwrap()', 'res.unwrap()')
+              t = t.replace('res->unwrapErr()', 'res.unwrapErr()')
+              t = t.replace('res->getValue()', 'res.value()')
+              t = t.replace('res->value()', 'res.value()')
+              # Generic: sisa res-> apa pun di 2 file ini -> res.
+              t = t.replace('res->', 'res.')
+              # Benerin yang ke-double: res.. -> res.
+              t = t.replace('res..', 'res.')
+              if t!=o:
+                  p.write_text(t)
+                  print(f"PATCHED {name}")
+          PY25
           echo "=== VERIFIKASI ==="
-          echo -n "dispatchKeyboardMSG 3 args sisa: "; grep -rn "dispatchKeyboardMSG.*false, false)" src/ | wc -l
-          echo -n "init))) sisa: "; grep -rn "init.*)))" src/ | wc -l
-          echo -n "file::pick then/listen sisa: "; grep -rn "file::pick.*\.then\|file::pick.*\.listen" src/ | wc -l
-          echo -n "spawn file::pick baru: "; grep -rn "async::spawn(file::pick" src/ | wc -l
+          echo -n "res-> sisa di 2 file (harus 0): "; grep -n "res->" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
+          echo -n "res.isOk baru: "; grep -n "res.isOk" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

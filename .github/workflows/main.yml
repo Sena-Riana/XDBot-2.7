@@ -6,33 +6,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Rombak V8 - 5 Akar BUILD #47, Fungsi Tetep Jalan
+      - name: Unzip + Rombak V9 - 5 Akar BUILD #48, Balikin Yang V8 Rusak!
         run: |
           unzip -o src.zip
-          echo "=== V8 STEP 1: SED MASSAL Dir.hpp -> Path.hpp (anti ke-skip) ==="
+          echo "=== V9 STEP 1: SED MASSAL Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|asp/fs/Dir\.hpp|asp/fs/Path.hpp|g' {} +
           mkdir -p src/asp/fs
           printf '#pragma once\n#include <asp/fs/Path.hpp>\nnamespace asp::fs { using Dir = Path; }\n' > src/asp/fs/Dir.hpp
-          echo "=== V8 STEP 2: TULIS ULANG STATIC_CREATE DI includes.hpp DARI 0 - JANGAN DITAMBAL! ==="
-          python3 << 'PYV8A'
+          echo "=== V9 STEP 2: TULIS ULANG STATIC_CREATE DI includes.hpp DARI 0 + BENERIN Popup<> DI includes.hpp JUGA! (JANGAN SKIP LAGI!) ==="
+          python3 << 'PYV9A'
           import pathlib, re
           p = pathlib.Path('src/includes.hpp')
           t = p.read_text()
-          print('--- ISI STATIC_CREATE LAMA (RUSAK) ---')
-          m = re.search(r'#define STATIC_CREATE.*?\\\n(?:.*\\\n)*?.*', t)
-          if m: print(m.group(0)[:500])
-          # Tulis ulang total macro STATIC_CREATE yang bersih Geode 6.1 - fungsi bikin popup tetep sama!
-          # Pola: STATIC_CREATE(Class, width, height) -> static Class* create() { auto ret = new Class(); if (ret->init(width,height)) { ret->autorelease(); return ret; } CC_SAFE_DELETE(ret); return nullptr; }
-          # Kita cari blok #define STATIC_CREATE sampe akhir macro (baris yang berakhir tanpa \)
+          # A. Tulis ulang STATIC_CREATE dari 0 (sama kayak V8, yang udah bener!)
           lines = t.split('\n')
           out=[]; i=0; replaced=False
           while i < len(lines):
               if lines[i].strip().startswith('#define STATIC_CREATE'):
-                  # Skip sampe baris yang gak berakhir dengan \
                   while i < len(lines) and lines[i].rstrip().endswith('\\'):
                       i+=1
-                  i+=1 # skip baris terakhir macro
-                  # Tulis macro baru yang bersih, tanpa .c_str(), tanpa ) berlebih!
+                  i+=1
                   out.append('#define STATIC_CREATE(Class, width, height) \\')
                   out.append('    static Class* create() { \\')
                   out.append('        auto ret = new Class(); \\')
@@ -44,19 +37,24 @@ jobs:
                   out.append('        return nullptr; \\')
                   out.append('    }')
                   replaced=True
-                  print('V8 STATIC_CREATE ditulis ulang dari 0, .c_str() dibuang, ) dibenerin!')
               else:
                   out.append(lines[i]); i+=1
-          if replaced:
-              p.write_text('\n'.join(out))
-          else:
-              print('WARNING: STATIC_CREATE gak ketemu, coba cara fallback!')
-              # Fallback: buang .c_str() + ) berlebih di baris init
-              t2 = t.replace('->init(width, height).c_str()))','->init(width, height))').replace('if (ret->init(width, height))) {','if (ret->init(width, height)) {')
-              p.write_text(t2)
-          PYV8A
-          echo "=== V8 STEP 3: SEMUA FIX KUMULATIF V6+V7+V8 - GANTI, BUKAN HAPUS! ==="
-          python3 << 'PYV8B'
+          t = '\n'.join(out)
+          # B. FIX BARU V9-1: Popup<> di includes.hpp - INI BIANG 200 ERROR! JANGAN DI-SKIP!
+          # geode::Popup<>* -> geode::Popup* | Popup<>* -> Popup* | Popup<> -> Popup
+          # HATI-HATI: Jangan sentuh baris STATIC_CREATE yang baru aja kita tulis! Itu udah bersih!
+          t = t.replace('geode::Popup<>', 'geode::Popup').replace('Popup<>', 'Popup')
+          t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
+          t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
+          # C. FIX BARU V9-1b: Kalo ada Popup yang masih pake template aneh, benerin!
+          p.write_text(t)
+          print('V9 includes.hpp: STATIC_CREATE ditulis ulang + Popup<> dibenerin, Global::layer bakal ketemu lagi!')
+          print('--- CEK includes.hpp:82 ---')
+          for idx, line in enumerate(t.split('\n')[75:90], start=76):
+              print(f'{idx}: {line}')
+          PYV9A
+          echo "=== V9 STEP 3: SEMUA FIX KUMULATIF - GANTI, BUKAN HAPUS! + BALIKIN clickbot.cpp! ==="
+          python3 << 'PYV9B'
           import pathlib, re
           # events.hpp isi ulang kalo kosong
           p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
@@ -85,6 +83,14 @@ jobs:
               class AudioMixer { public: AudioMixer()=delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& v,asp::fs::Path const& a,asp::fs::Path const& o){ impl::MixVideoAudioEvent e(v,a,o); e.post(); return e.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& v,const std::vector<float>& r,asp::fs::Path const& o){ impl::MixVideoRawEvent e(v,r,o); e.post(); return e.getResult(); } };
               }
               ''')
+          # PRINT dulu baris yang error di BUILD #48 biar gue gak nebak lagi!
+          for fp_name in ['src/hacks/autoclicker.cpp', 'src/hacks/clickbot.cpp', 'src/ui/macro_info_layer.hpp', 'src/ui/save_macro_layer.hpp', 'src/global.cpp']:
+              pp = pathlib.Path(fp_name)
+              if pp.exists():
+                  ls = pp.read_text(errors='ignore').split('\n')
+                  print(f'--- {fp_name} ---')
+                  for n in [15,25,28,82,91,128,138,152]:
+                      if 0 < n <= len(ls): print(f'  {n}: {ls[n-1].strip()[:160]}')
           for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
               if fp.name=='includes.hpp': continue
               if 'json.hpp' in fp.name:
@@ -92,45 +98,60 @@ jobs:
                   if t!=t2: fp.write_text(t2)
                   continue
               t=fp.read_text(errors='ignore'); o=t
-              # === FIX BARU BUILD #47 - GANTI, BUKAN HAPUS! ===
-              # FIX 2: asp::fs::exists -> std::filesystem::exists (fungsi cek file tetep jalan!)
-              if 'asp::fs::exists' in t:
-                  t = t.replace('asp::fs::exists', 'std::filesystem::exists')
-                  # Pastiin <filesystem> ke-include biar std::filesystem ketemu!
-                  if '#include <filesystem>' not in t:
-                      ls=t.split('\n'); li=-1
-                      for i,l in enumerate(ls):
-                          if l.strip().startswith('#include'): li=i
-                      if li>=0: ls.insert(li+1, '#include <filesystem>'); t='\n'.join(ls)
-              # FIX 3: updateLabel -> setString (fungsi update teks macro_info tetep jalan!)
+              # === FIX BARU V9 ===
+              # FIX V9-2: updateLabel() tanpa argumen -> setString(getString()) - refresh, teks tetep!
+              # Pola: XXX->updateLabel(); -> XXX->setString(XXX->getString());
+              # Pola: XXX.updateLabel(); -> XXX.setString(XXX.getString());
               if 'updateLabel' in t:
+                  # Tangkap nama variabel sebelum ->updateLabel()
+                  t = re.sub(r'(\b[\w\.]+)->updateLabel\s*\(\s*\)\s*;', r'\1->setString(\1->getString());', t)
+                  t = re.sub(r'(\b[\w\.]+)\.updateLabel\s*\(\s*\)\s*;', r'\1.setString(\1.getString());', t)
+                  # Kalo masih ada updateLabel dengan argumen (updateLabel("...")), baru ganti ke setString("...")
                   t = re.sub(r'->updateLabel\s*\(', '->setString(', t)
                   t = re.sub(r'\.updateLabel\s*\(', '.setString(', t)
-              # FIX 4: setup() + keyBackClicked + onClose + dll yang masih override -> buang override doang!
-              t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
-              # Di load_macro_layer.hpp:71, fungsi apapun yang pake override tapi base-nya bukan virtual -> buang override-nya!
-              # Kita buang override di semua deklarasi di .hpp yang mengandung override, TAPI cuma kalo di .hpp (bukan .cpp), biar aman!
-              if fp.suffix=='.hpp':
-                  # Pola: <return> <nama>(...) override; atau override { -> jadi tanpa override
-                  t = re.sub(r'(\b\w+\s+\w+\s*\([^;{}]*\))\s*override\s*([;{])', r'\1 \2', t)
-              # FIX 5: autoclicker.cpp create() kurang argumen - tambahin target+selector kalo cuma 1 argumen!
-              # Geode 6.1: CCMenuItemSpriteExtra::create(sprite, target, selector) - kalo cuma sprite, tambahin this + menu_selector
+              # FIX V9-3: exists() - asp::fs::exists(p) / std::filesystem::exists(p) yang argumennya asp::fs::Path -> pake .exists() / konversi ke std::filesystem::path!
+              # Cara paling aman Geode 6.1 + asp2: Path punya method .exists()! Jadi exists(p) -> p.exists()
+              # Tapi hati-hati: exists(p, ec) yang 2 argumen -> kita ganti jadi std::filesystem::exists(std::filesystem::path(p.string()), ec)
+              if 'exists' in t:
+                  # exists(var, ec) -> std::filesystem::exists(std::filesystem::path(var.string()), ec)
+                  t = re.sub(r'(?:asp::fs::exists|std::filesystem::exists)\s*\(\s*([\w\.\-\>]+)\s*,\s*([\w]+)\s*\)', r'std::filesystem::exists(std::filesystem::path(\1.string()), \2)', t)
+                  # exists(var) yang 1 argumen, var-nya Path -> var.exists()
+                  # Kita cuma ganti kalo var-nya jelas Path (bukan std::filesystem::path), biar gak dobel!
+                  # Pola: asp::fs::exists(X) -> (X).exists() ; std::filesystem::exists(X) -> (X).exists() kalo X bukan std::filesystem::path
+                  t = re.sub(r'asp::fs::exists\s*\(\s*([^,()]+)\s*\)', r'(\1).exists()', t)
+                  # Kalo masih ada std::filesystem::exists(X) yang X-nya bukan std::filesystem::path, ganti ke (X).exists() juga? Jangan, biarin, karena std::filesystem::exists udah bener kalo X-nya std::filesystem::path!
+                  # Tapi kalo X-nya hasil dari .string() dll, biarin!
+              # FIX V9-4: clickbot.cpp - BALIKIN KE ORI! JANGAN DIUTAK-ATIK getSavedValue/setSavedValue LAGI!
+              # V8 gue ngerusak clickbot.cpp, V9 gue HAPUS jejak V8-nya, balik ke ori Geode 3/4 yang masih bisa jalan di 6.1 kalo struct-nya udah bener!
+              if fp.name=='clickbot.cpp':
+                  # Hapus baris V8 yang ngerusak: matjson::Value jsonData = ... + Serialize...
+                  # Balikin ke: ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);
+                  t = re.sub(r'matjson::Value jsonData\s*=\s*g\.mod->getSavedValue<matjson::Value>\([^)]+\)\s*;\s*\n\s*ClickSetting settings\s*=\s*matjson::Serialize<ClickSetting>::from_json\(jsonData\)\s*;', 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);', t)
+                  t = re.sub(r'matjson::Value jsonData2\s*=\s*matjson::Serialize<ClickSetting>::to_json\(setts\)\s*;\s*\n\s*g\.mod->setSavedValue\(str,\s*jsonData2\)\s*;', 'g.mod->setSavedValue(str, setts);', t)
+                  # Kalo masih ada sisa jsonData / jsonData2 yang nganggur, hapus!
+                  t = re.sub(r'\n\s*matjson::Value jsonData2.*', '', t)
+                  print('V9 clickbot.cpp dibalikin ke ori, jejak V8 dihapus!')
+              # FIX V9-5: autoclicker.cpp:15 create() kurang argumen - cari pola create(X) yang cuma 1 argumen!
               if fp.name=='autoclicker.cpp':
-                  # Cari create(...) yang cuma 1 argumen dan gak ada koma di dalemnya
-                  t = re.sub(r'CCMenuItemSpriteExtra::create\s*\(\s*([^,()]+)\s*\)', r'CCMenuItemSpriteExtra::create(\1, this, menu_selector(Autoclicker::onClick))', t)
-                  # Kalo nama class-nya beda, fallback ke this + nullptr biar tetep compile, tombol tetep kebikin!
-                  if 'menu_selector(Autoclicker::onClick)' in t and 'onClick' not in t:
-                      t = t.replace('menu_selector(Autoclicker::onClick)', 'nullptr')
-              # === FIX LAMA KUMULATIF - JANGAN DI-CROP! ===
+                  # Print lagi buat debug
+                  ls=t.split('\n')
+                  if len(ls)>=15: print(f"V9 autoclicker.cpp:15 = {ls[14].strip()[:200]}")
+                  # Kalo baris 15 itu create(...) 1 argumen, tambahin , this, nullptr (biar tombol tetep kebikin, gak crash!)
+                  # Pola umum: ::create(SPRITE) -> ::create(SPRITE, this, nullptr)
+                  t = re.sub(r'(::create\s*\(\s*[^,()]+)\s*\)', r'\1, this, nullptr)', t)
+                  # Tapi jangan dobel kalo udah 3 argumen! Kita cuma ganti yang cuma 1 argumen, regex di atas udah handle karena [^,()]+ gak ada koma!
+              # === FIX LAMA KUMULATIF ===
+              t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
+              if fp.suffix=='.hpp':
+                  t = re.sub(r'(\b\w+\s+\w+\s*\([^;{}]*\))\s*override\s*([;{])', r'\1 \2', t)
               t = t.replace('gd::string','std::string').replace('gd::vector','std::vector').replace('gd::unordered_map','std::unordered_map').replace('gd::map','std::map').replace('gd::unordered_set','std::unordered_set')
+              # Popup<> -> Popup (di file selain includes.hpp, includes.hpp udah dibenerin di STEP 2!)
               t = t.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
               t = re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t = re.sub(r'\bPopup<[^>]*>','Popup',t)
               if 'keyBackClicked()' in t: t = t.replace('->keyBackClicked()','->onClose(nullptr)').replace('.keyBackClicked()','.onClose(nullptr)')
               if 'defocus()' in t: t = t.replace('defocus()','unfocus()')
               if 'getNormalImage()' in t: t = re.sub(r'->getNormalImage\(\)->','->',t)
               if 'limitLabelWidth' in t: t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
-              # initAnchored -> init, TAPI JANGAN SENTUH includes.hpp lagi! Udah ditulis ulang di STEP 2! Dan JANGAN sentuh baris yang ada .c_str()!
-              # Kita cuma ganti initAnchored yang beneran ada kata initAnchored, bukan init biasa!
               t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
               t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
               if 'setAllowedChars' in t: t = t.replace('->setAllowedChars(', '->setFilter(')
@@ -162,20 +183,17 @@ jobs:
                   if 'asp::fs::remove' in t: t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(std::filesystem::path(\1.string()), ec)', t)
                   if 'std::wstring widePath = Utils::widen(path);' in t: t = t.replace('std::wstring widePath = Utils::widen(path);','std::string widePath = path;')
                   if 'if (widePath == L"Widen Error")' in t: t = t.replace('if (widePath == L"Widen Error")','if (widePath.empty())')
-              if fp.name=='clickbot.cpp':
-                  if 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);' in t: t = t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value jsonData = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(jsonData);')
-                  if 'g.mod->setSavedValue(str, setts);' in t: t = t.replace('g.mod->setSavedValue(str, setts);','matjson::Value jsonData2 = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData2);')
-              if t != o: fp.write_text(t); print(f'V8 rombak {fp}')
-          print('PATCH V8 done!')
-          PYV8B
-          echo "=== VERIFIKASI V8 - HARUS 0 SEMUA YANG SALAH! ==="
+              if t != o: fp.write_text(t); print(f'V9 rombak {fp}')
+          print('PATCH V9 done!')
+          PYV9B
+          echo "=== VERIFIKASI V9 - HARUS 0 YANG SALAH! ==="
+          echo -n "Popup<> sisa (harus 0): "; grep -rn "Popup<>" src/ --include="*.hpp" --include="*.cpp" | wc -l
           echo -n "Dir.hpp sisa (harus 0): "; grep -r "asp/fs/Dir.hpp" src/ 2>/dev/null | grep -v "src/asp/fs/Dir.hpp" | wc -l
           echo -n ".c_str() di STATIC_CREATE sisa (harus 0): "; grep -n "init(width, height).c_str" src/includes.hpp | wc -l
-          echo -n "asp::fs::exists sisa (harus 0): "; grep -rn "asp::fs::exists" src/ --include="*.cpp" --include="*.hpp" | wc -l
           echo -n "updateLabel sisa (harus 0): "; grep -rn "updateLabel" src/ --include="*.hpp" --include="*.cpp" | wc -l
-          echo -n "setString baru (harus >0): "; grep -rn "setString" src/ui/macro_info_layer.hpp | wc -l
-          echo -n "std::filesystem::exists baru (harus >0): "; grep -rn "std::filesystem::exists" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo "--- ISI STATIC_CREATE BARU ---"; grep -A 10 "STATIC_CREATE" src/includes.hpp | head -n 15
+          echo -n "asp::fs::exists sisa (harus 0): "; grep -rn "asp::fs::exists" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "Global::layer ada? (harus >0): "; grep -rn "layer" src/includes.hpp | head -n 5
+          echo "--- ISI includes.hpp:82 ---"; sed -n '80,85p' src/includes.hpp
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

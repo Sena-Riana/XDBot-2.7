@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V25 - Full Geode 5 ke 6.1 + Fix BUILD #64
+      - name: Unzip + Auto Patch V26 - Full Geode 5 ke 6.1 + Fix BUILD #65
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -445,34 +445,47 @@ jobs:
                   t = re.sub(r'\.listen\s*\(\s*\[this\]', ', [this]', t)
               if t!=o: fp.write_text(t)
           PY24
-          echo "=== PATCH 25 FIX BUILD #64: spawn res itu VALUE, bukan POINTER! res-> -> res. ==="
+          echo "=== PATCH 25 FIX: spawn res itu VALUE, bukan POINTER! res-> -> res. ==="
           python3 << 'PY25'
           import pathlib
           for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
               t = p.read_text(); o=t
-              # Di dalam lambda spawn, res itu Result<optional<Path>> VALUE, bukan pointer!
-              # Jadi res->isOk(), res->unwrap(), res->getValue() -> res.isOk(), res.unwrap(), res.value()
-              # CUMA ganti res-> jadi res. di 2 file ini, yang res-nya dari spawn!
-              # res di file lain (yang bukan spawn) jangan disentuh, makanya cuma 2 file ini!
               t = t.replace('res->isOk()', 'res.isOk()')
               t = t.replace('res->isErr()', 'res.isErr()')
               t = t.replace('res->unwrap()', 'res.unwrap()')
               t = t.replace('res->unwrapErr()', 'res.unwrapErr()')
               t = t.replace('res->getValue()', 'res.value()')
               t = t.replace('res->value()', 'res.value()')
-              # Generic: sisa res-> apa pun di 2 file ini -> res.
               t = t.replace('res->', 'res.')
-              # Benerin yang ke-double: res.. -> res.
               t = t.replace('res..', 'res.')
               if t!=o:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY25
+          echo "=== PATCH 26 FIX BUILD #65: unwrapOrDefault() balikin optional, bukan Path! ==="
+          python3 << 'PY26'
+          import pathlib
+          for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
+              p = pathlib.Path(name)
+              if not p.exists(): continue
+              t = p.read_text(); o=t
+              # res itu Result<optional<Path>>!
+              # unwrapOrDefault() -> optional<Path>, BUKAN Path!
+              # Jadi harus .unwrap().value_or(Path("")) biar dapet Path-nya!
+              t = t.replace('res.unwrapOrDefault()', 'res.unwrap().value_or(asp::fs::Path(""))')
+              t = t.replace('res.unwrapOrDefault();', 'res.unwrap().value_or(asp::fs::Path(""));')
+              # Kalo masih ada Path path = res.unwrap() (tanpa value_or), benerin juga!
+              t = t.replace('asp::fs::Path path = res.unwrap();', 'asp::fs::Path path = res.unwrap().value_or(asp::fs::Path(""));')
+              t = t.replace('asp::fs::Path path = res.unwrap()', 'asp::fs::Path path = res.unwrap().value_or(asp::fs::Path(""))')
+              if t!=o:
+                  p.write_text(t)
+                  print(f"PATCHED {name}")
+          PY26
           echo "=== VERIFIKASI ==="
-          echo -n "res-> sisa di 2 file (harus 0): "; grep -n "res->" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
-          echo -n "res.isOk baru: "; grep -n "res.isOk" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
+          echo -n "unwrapOrDefault sisa (harus 0): "; grep -rn "unwrapOrDefault" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
+          echo -n "value_or Path baru: "; grep -n "value_or(asp::fs::Path" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

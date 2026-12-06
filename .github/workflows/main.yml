@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V22 - Full Geode 5 ke 6.1 + Fix BUILD #61
+      - name: Unzip + Auto Patch V23 - Full Geode 5 ke 6.1 + Fix BUILD #62
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -89,19 +89,15 @@ jobs:
               t=re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t); t=re.sub(r'\bPopup<[^>]*>', 'Popup', t)
               if t!=o: fp.write_text(t)
           PYPOP
-          echo "=== PATCH 5: gd:: + layout_mode + main.cpp ==="
+          echo "=== PATCH 5: gd:: + layout_mode + main.cpp + GLOBAL PlayLayer::init 3->2 args! ==="
           python3 << 'PY5'
           import pathlib, re
           for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in p.name: continue
               t = p.read_text(errors='ignore'); t2 = t.replace('gd::string', 'std::string').replace('gd::vector', 'std::vector').replace('gd::unordered_map', 'std::unordered_map').replace('gd::map', 'std::map').replace('gd::unordered_set', 'std::unordered_set')
+              # GLOBAL: PlayLayer::init(a,b,c) -> PlayLayer::init(a,b) di SEMUA file!
+              t2 = re.sub(r'PlayLayer::init\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'PlayLayer::init(\1, \2)', t2)
               if t != t2: p.write_text(t2)
-          p = pathlib.Path('src/hacks/layout_mode.cpp')
-          if p.exists():
-              t = p.read_text()
-              t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel * level, bool b1)', t)
-              t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              p.write_text(t)
           p = pathlib.Path('src/main.cpp')
           if p.exists():
               t = p.read_text()
@@ -351,40 +347,33 @@ jobs:
                   out.append(line)
               t = '\n'.join(out)
               t = re.sub(r'\.filename\(\)\.string\(\)', r'.filename()->string()', t)
-              # JANGAN pake regex aneh buat extension! Nanti PATCH 22 yang timpa line-nya langsung!
               if fp.name == 'load_macro_layer.cpp':
                   t = t.replace('loadLayer->onClose(nullptr)', 'loadLayer->removeFromParent()')
               t = re.sub(r'asp::fs::remove\s*\(\s*([^,]+?)\s*,\s*[^)]+?\)', r'asp::fs::Path(\1).remove()', t)
               t = re.sub(r'asp::fs::remove\s*\(\s*([^)]+?)\s*\)', r'asp::fs::Path(\1).remove()', t)
               if t!=o: fp.write_text(t)
           PY20
-          echo "=== PATCH 21 FIX BUILD #61: widen CUMA buat ofstream/ifstream, SKIP utils.*! + extension timpa line langsung! + remove pake .string().c_str()! ==="
+          echo "=== PATCH 21 FIX: widen CUMA buat ofstream/ifstream, SKIP utils.*! + extension timpa line langsung! + remove pake .string().c_str()! ==="
           python3 << 'PY21'
           import pathlib
-          # 1. widen: SKIP utils.hpp/cpp TOTAL! Cuma ganti di load_macro_layer.cpp yang ada ofstream/ifstream!
           p = pathlib.Path('src/ui/load_macro_layer.cpp')
           if p.exists():
               lines = p.read_text().split('\n')
               out=[]
               for line in lines:
                   if ('std::ofstream' in line or 'std::ifstream' in line) and 'Utils::widen(' in line:
-                      # ofstream f2(Utils::widen(pathString), ...) -> ofstream f2(pathString, ...)
-                      # Cari isi dalam widen(...): ambil yang di dalam kurung paling dalam
                       import re
                       line = re.sub(r'Utils::widen\s*\(\s*([^()]+)\s*\)', r'\1', line)
-                  # 2. extension: TIMPA LINE subText LANGSUNG, gak pake regex aneh!
                   if 'std::string subText' in line and 'autosave' in line and 'extension' in line:
                       indent = line[:len(line)-len(line.lstrip())]
                       line = indent + 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""));'
                   out.append(line)
               t = '\n'.join(out)
-              # 3. remove: Path.remove() -> std::remove(path.string().c_str()) , JANGAN std::remove(path)!
               t = t.replace('asp::fs::Path(path).remove()', 'std::remove(path.string().c_str())')
               t = t.replace('asp::fs::Path(path).remove();', 'std::remove(path.string().c_str());')
               if '#include <cstdio>' not in t:
                   t = '#include <cstdio>\n' + t
               p.write_text(t)
-          # 4. File lain yang ada Path.remove() -> std::remove(...string().c_str())
           import re
           for fp in list(pathlib.Path('src').rglob('*.cpp')):
               if fp.name == 'load_macro_layer.cpp': continue
@@ -396,14 +385,13 @@ jobs:
                       t = '#include <cstdio>\n' + t
                   fp.write_text(t)
           PY21
-          echo "=== PATCH 22 FIX BUILD #61: Benerin sisa extension + remove di semua file, JANGAN sentuh utils! ==="
+          echo "=== PATCH 22 FIX: Benerin sisa extension + remove, JANGAN sentuh utils! ==="
           python3 << 'PY22'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               if fp.name in ('utils.hpp', 'utils.cpp'): continue
               t = fp.read_text(errors='ignore'); o=t
-              # Kalo masih ada line subText yang ancur (pathstd::string dll), timpa lagi!
               lines = t.split('\n'); out=[]
               for line in lines:
                   if 'std::string subText' in line and 'autosave' in line:
@@ -412,16 +400,42 @@ jobs:
                   else:
                       out.append(line)
               t = '\n'.join(out)
-              # Kalo masih ada std::remove(path) tanpa .string().c_str(), benerin!
               t = t.replace('std::remove(path);', 'std::remove(path.string().c_str());')
               t = t.replace('std::remove(path)', 'std::remove(path.string().c_str())')
               if t!=o: fp.write_text(t)
           PY22
+          echo "=== PATCH 23 FIX BUILD #62: init().c_str() + file::pick listen->then + ifstream Path->string + PlayLayer global! ==="
+          python3 << 'PY23'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              # 1. ret->init(a,b).c_str() -> ret->init(a,b) , init balikin bool, bukan string!
+              t = re.sub(r'(\bret\s*->\s*init\s*\([^)]+?\))\s*\.c_str\(\)', r'\1', t)
+              t = re.sub(r'(\.init\s*\([^)]+?\))\s*\.c_str\(\)', r'\1', t)
+              # 2. file::pick(...).listen -> .then , Future v6 gak punya listen!
+              t = t.replace('.listen([this]', '.then([this]')
+              t = re.sub(r'\.listen\s*\(\s*\[this\]', '.then([this]', t)
+              # 3. ifstream/ofstream f(path, ...) dimana path itu asp::fs::Path -> path.string().c_str()
+              t = re.sub(r'std::ifstream\s+(\w+)\s*\(\s*path\s*,', r'std::ifstream \1(path.string().c_str(),', t)
+              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\s*,', r'std::ofstream \1(path.string().c_str(),', t)
+              t = re.sub(r'std::ifstream\s+(\w+)\s*\(\s*pathString\s*,', r'std::ifstream \1(pathString.c_str(),', t)
+              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*pathString\s*,', r'std::ofstream \1(pathString.c_str(),', t)
+              # 4. PlayLayer::init 3 args -> 2 args (lagi, buat file yang kelewat di PATCH 5!)
+              t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'PlayLayer::init(\1, \2)', t)
+              if t!=o: fp.write_text(t)
+          # 5. Benerin lambda file::pick: Result<Path>* -> auto biar cocok sama Result<optional<Path>> v6!
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              t = fp.read_text(errors='ignore'); o=t
+              t = t.replace('[this](Result<asp::fs::Path>* res)', '[this](auto res)')
+              t = t.replace('[this](geode::Result<asp::fs::Path>* res)', '[this](auto res)')
+              if t!=o: fp.write_text(t)
+          PY23
           echo "=== VERIFIKASI ==="
-          echo -n "utils.hpp ancur? (harus 0): "; grep -n "wstring const char" src/utils/utils.hpp | wc -l
-          echo -n "pathstd::string ancur? (harus 0): "; grep -rn "pathstd::string" src/ | wc -l
-          echo -n "std::remove(path) mentah (harus 0): "; grep -rn "std::remove(path)" src/ | wc -l
-          echo -n "subText bener: "; grep -n "std::string subText" src/ui/load_macro_layer.cpp
+          echo -n "init().c_str() sisa (harus 0): "; grep -rn "init.*\.c_str" src/ | wc -l
+          echo -n ".listen([this] sisa (harus 0): "; grep -rn "\.listen(\[this\]" src/ | wc -l
+          echo -n "PlayLayer::init 3 args sisa: "; grep -rn "PlayLayer::init.*,[^,]*," src/ | wc -l
+          echo -n "ifstream f(path sisa: "; grep -rn "ifstream f(path" src/ | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

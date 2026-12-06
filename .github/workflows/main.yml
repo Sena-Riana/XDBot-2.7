@@ -1,20 +1,22 @@
 name: Build xdBot 32-bit
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V13 FIX - Geode 5 ke 6.1, benerin 3 patch rusak doang
+      - name: Unzip + Auto Patch V14 - Full Geode 5 ke 6.1 + Fix BUILD #53
         run: |
           unzip -o src.zip
-          echo "=== PATCH 1: Dir.hpp -> Path.hpp (TETEP, Geode 5 -> 6.1) ==="
+          echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
           find src -type f \( -name "*.hpp" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|asp/fs/Dir\.hpp|asp/fs/Path.hpp|g' {} +
           mkdir -p src/asp/fs
           printf '#pragma once\n#include <asp/fs/Path.hpp>\nnamespace asp::fs { using Dir = Path; }\n' > src/asp/fs/Dir.hpp
-          echo "=== PATCH 2: HEX json.hpp (TETEP) ==="
+          echo "=== PATCH 2: HEX json.hpp ==="
           python3 << 'PYHEX'
           import pathlib, re
           p = pathlib.Path('src/gdr/json.hpp')
@@ -23,7 +25,7 @@ jobs:
               t = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x' + m.group(1) + ',', t)
               if t!=o: p.write_text(t)
           PYHEX
-          echo "=== PATCH 3: Timpa events.hpp (TETEP) ==="
+          echo "=== PATCH 3: Timpa events.hpp ==="
           python3 << 'PYEV'
           import pathlib
           p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
@@ -78,7 +80,7 @@ jobs:
           '''
           p.write_text(content)
           PYEV
-          echo "=== PATCH 4: Popup<> -> Popup (TETEP) ==="
+          echo "=== PATCH 4: Popup<> -> Popup ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
           python3 << 'PYPOP'
           import pathlib, re
@@ -87,7 +89,7 @@ jobs:
               t=re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t); t=re.sub(r'\bPopup<[^>]*>', 'Popup', t)
               if t!=o: fp.write_text(t)
           PYPOP
-          echo "=== PATCH 5: gd:: + layout_mode + listenForSettingChanges<T> (TETEP + DITAMBAH V15) ==="
+          echo "=== PATCH 5: gd:: + layout_mode + main.cpp ==="
           python3 << 'PY5'
           import pathlib, re
           for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -100,7 +102,6 @@ jobs:
               t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel * level, bool b1)', t)
               t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
               p.write_text(t)
-          # V15 dari file asli: main.cpp listenForSettingChanges HARUS ada <T> + PlayLayer::init 2 argumen
           p = pathlib.Path('src/main.cpp')
           if p.exists():
               t = p.read_text()
@@ -112,25 +113,21 @@ jobs:
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX: clickbot - JANGAN HAPUS Serialize, JANGAN UBAH exists() JADI .exists() ==="
-          echo "File asli clickbot.hpp UDAH PUNYA Serialize<ClickSetting>, jadi patch lama yang ngapus itu DIBUANG!"
-          echo "File asli clickbot.cpp cuma string default_ yang ke-potong, itu doang yang dibenerin!"
+          echo "=== PATCH 6 FIX: clickbot - JANGAN HAPUS Serialize ==="
           python3 << 'PY6FIX'
           import pathlib
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
-              # Cuma benerin string yang ke-potong newline gara-gara Gemini, sisanya JANGAN DIUBAH!
               t = t.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
               p.write_text(t)
-          # macro.cpp: cuma 1 baris exists(string) -> exists(Path(string)), yang lain JANGAN DIUBAH!
           p = pathlib.Path('src/macro.cpp')
           if p.exists():
               t = p.read_text()
               t = t.replace('while (asp::fs::exists(path + extension)) {', 'while (asp::fs::exists(asp::fs::Path(path + extension))) {')
               p.write_text(t)
           PY6FIX
-          echo "=== PATCH 7: Label (TETEP) ==="
+          echo "=== PATCH 7: Label ==="
           python3 << 'PY7'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -144,7 +141,7 @@ jobs:
               t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
               if t!=o: fp.write_text(t)
           PY7
-          echo "=== PATCH 8: STATIC_CREATE + macro.cpp (TETEP, tapi widen JANGAN DIHAPUS SEMUA - cuma yang di macro.cpp) ==="
+          echo "=== PATCH 8: STATIC_CREATE ==="
           python3 << 'PY8'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -182,7 +179,7 @@ jobs:
                   t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
                   p.write_text(t)
           PY8
-          echo "=== PATCH 9: Hapus override setup (TETEP) ==="
+          echo "=== PATCH 9: Hapus override setup ==="
           python3 << 'PY9'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -192,7 +189,7 @@ jobs:
               t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
               if t!=o: fp.write_text(t)
           PY9
-          echo "=== PATCH 10: NineSlice + TextInput GEODE SAJA (TETEP, TAPI SKIP render + macro_editor!) ==="
+          echo "=== PATCH 10: NineSlice ==="
           python3 << 'PY10'
           import pathlib, re
           p = pathlib.Path('src/utils/utils.hpp')
@@ -217,7 +214,7 @@ jobs:
               t = t.replace(', public TextInputDelegate', '').replace(', TextInputDelegate', '')
               if t!=o: fp.write_text(t)
           PY10
-          echo "=== PATCH 11: Debug ClickSetting (TETEP) ==="
+          echo "=== PATCH 11: Debug ClickSetting ==="
           python3 << 'PY11'
           import pathlib
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -227,7 +224,7 @@ jobs:
                   idx = t.find('ClickSetting')
                   print(t[max(0,idx-500):idx+1500])
           PY11
-          echo "=== PATCH 12: Popup + setup (TETEP, TAPI SKIP render + macro_editor!) ==="
+          echo "=== PATCH 12: Popup + setup ==="
           python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -242,13 +239,11 @@ jobs:
               t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
               if t!=o: fp.write_text(t)
           PY12
-          echo "=== PATCH 13 FIX: render_settings - JANGAN TAMBAH CCTextInputDelegate! (INI YANG BIKIN ERROR DOBEL!) ==="
-          echo "File asli render_settings_layer.hpp cuma punya 1 delegate: TextInputDelegate. Itu udah alias CCTextInputDelegate di 6.1, jadi JANGAN DITAMBAH!"
-          echo "PATCH 13 LAMA DIBUANG, GAK ADA PATCH DI SINI!"
-          echo "=== PATCH 14 FIX: macro_editor - JANGAN UBAH KE setMaxLength/setFilter/setCallback! (INI YANG BIKIN ERROR!) ==="
-          echo "File asli macro_editor.cpp emang sengaja pake cara GD: setMaxLabelLength + getInputNode + setAllowedChars + setDelegate. Itu DIBIARIN ASLI!"
-          echo "PATCH 14 LAMA DIBUANG, GAK ADA PATCH DI SINI!"
-          echo "=== PATCH 15: autoclicker create() (TETEP) ==="
+          echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
+          echo "DIBIARIN ASLI!"
+          echo "=== PATCH 14 FIX: macro_editor JANGAN UBAH KE setFilter/setCallback ==="
+          echo "DIBIARIN ASLI!"
+          echo "=== PATCH 15: autoclicker create() ==="
           python3 << 'PY15'
           import pathlib, re
           p = pathlib.Path('src/hacks/autoclicker.cpp')
@@ -257,11 +252,23 @@ jobs:
               t2 = re.sub(r'(::create\s*\(\s*[^,()]+)\s*\)', r'\1, this, nullptr)', t)
               if t!=t2: p.write_text(t2)
           PY15
-          echo "=== VERIFIKASI FIX ==="
-          echo -n "CCTextInputDelegate dobel di render (harus 0): "; grep -rn "CCTextInputDelegate" src/ui/render_settings_layer.hpp | wc -l
-          echo -n "setFilter di macro_editor (harus 0): "; grep -rn "setFilter" src/ui/macro_editor.cpp | wc -l
-          echo -n "setMaxLength di macro_editor (harus 0): "; grep -rn "setMaxLength" src/ui/macro_editor.cpp | wc -l
-          echo -n "Serialize ClickSetting masih ada? (harus >0): "; grep -rn "Serialize<ClickSetting>" src/hacks/clickbot.hpp | wc -l
+          echo "=== PATCH 16 FIX BUILD #53: CCARRAY_FOREACH -> CCArrayExt ==="
+          python3 << 'PY16'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o = t
+              t = re.sub(r'\n[ \t]*CCObject\s*\*\s*(\w+)\s*;\s*\n([ \t]*)CCARRAY_FOREACH\s*\(', r'\n\2for (auto \1 : CCArrayExt<CCObject*>(', t)
+              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+)\s*,\s*([^\)]+)\s*\)\s*\{', r'for (auto \2 : CCArrayExt<CCObject*>(\1)) {', t)
+              if t != o:
+                  fp.write_text(t)
+                  print(f"PATCHED CCARRAY_FOREACH {fp}")
+          PY16
+          echo "=== VERIFIKASI ==="
+          echo -n "CCARRAY_FOREACH sisa (harus 0): "; grep -rn "CCARRAY_FOREACH" src/ --include="*.cpp" --include="*.hpp" | grep -v "CCArrayExt" | wc -l
+          echo -n "CCArrayExt baru (harus >0): "; grep -rn "CCArrayExt" src/ui/macro_editor.cpp src/ui/render_settings_layer.cpp | wc -l
+          echo -n "CCTextInputDelegate dobel (harus 0): "; grep -rn "CCTextInputDelegate" src/ui/render_settings_layer.hpp | wc -l
+          echo -n "Serialize ClickSetting masih ada (harus >0): "; grep -rn "Serialize<ClickSetting>" src/hacks/clickbot.hpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

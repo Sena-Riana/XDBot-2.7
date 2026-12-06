@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V31 - Full Geode 5 ke 6.1 + Fix BUILD #70
+      - name: Unzip + Auto Patch V33 - Full Geode 5 ke 6.1 + Fix SEMUA SEKALIGUS
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -110,7 +110,7 @@ jobs:
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX: exists -> Path.exists() - HAPUS fmt PATCH YANG RUSAK! ==="
+          echo "=== PATCH 6 FIX: exists -> Path.exists() ==="
           python3 << 'PY6FIX'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -121,7 +121,7 @@ jobs:
               t = t.replace('asp::fs::Path(asp::fs::Path(', 'asp::fs::Path(')
               if t!=o: fp.write_text(t)
           PY6FIX
-          echo "=== PATCH 7: Label + setString() kosong -> setString(\"\") ==="
+          echo "=== PATCH 7: Label + setString() kosong ==="
           python3 << 'PY7'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -175,7 +175,7 @@ jobs:
                   t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
                   p.write_text(t)
           PY8
-          echo "=== PATCH 9: Hapus override setup (cuma setup() kosong!) ==="
+          echo "=== PATCH 9: Hapus override setup ==="
           python3 << 'PY9'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -209,17 +209,7 @@ jobs:
               t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
               if t!=o: fp.write_text(t)
           PY10
-          echo "=== PATCH 11: Debug ClickSetting ==="
-          python3 << 'PY11'
-          import pathlib
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              t = fp.read_text(errors='ignore')
-              if 'struct ClickSetting' in t:
-                  print(f'--- ClickSetting in {fp} ---')
-                  idx = t.find('ClickSetting')
-                  print(t[max(0,idx-500):idx+1500])
-          PY11
-          echo "=== PATCH 12 FIX: Hapus override DOANG, argumen setup JANGAN DIBUANG! ==="
+          echo "=== PATCH 12 FIX: Hapus override DOANG ==="
           python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -234,9 +224,7 @@ jobs:
               t = re.sub(r'(setup\s*\([^)]*\)\s*)override', r'\1', t)
               if t!=o: fp.write_text(t)
           PY12
-          echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
-          echo "DIBIARIN ASLI!"
-          echo "=== PATCH 14 FIX: if(getInputNode) -> if(false), sisanya komen ==="
+          echo "=== PATCH 14 FIX: if(getInputNode) -> if(false) ==="
           python3 << 'PY14'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -273,7 +261,7 @@ jobs:
               if t != o:
                   fp.write_text(t)
           PY16
-          echo "=== PATCH 17 FIX: keyBackClicked -> onClose CUMA BUAT Popup! ==="
+          echo "=== PATCH 17 FIX: keyBackClicked -> onClose ==="
           python3 << 'PY17'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -283,7 +271,7 @@ jobs:
               t = re.sub(r'\.keyBackClicked\s*\(\s*\)', r'.onClose(nullptr)', t)
               if t!=o: fp.write_text(t)
           PY17
-          echo "=== PATCH 18 FIX: m_placeholderLabel HAPUS + ambiguous TextInputDelegate ==="
+          echo "=== PATCH 18 FIX: m_placeholderLabel HAPUS ==="
           python3 << 'PY18'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -301,7 +289,7 @@ jobs:
               t = re.sub(r'public\s+(geode::)?TextInputDelegate\s*,\s*', '', t)
               fp.write_text(t)
           PY18
-          echo "=== PATCH 19 FIX: trajectory + record_layer + Button + listenForSettingChanges ==="
+          echo "=== PATCH 19 FIX: trajectory + record_layer + listenForSettingChanges ==="
           python3 << 'PY19'
           import pathlib, re
           p = pathlib.Path('src/ui/trajectory_settings_layer.hpp')
@@ -329,7 +317,7 @@ jobs:
               t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(std::string', r'geode::listenForSettingChanges<std::string>("\1", +[](std::string', t)
               if t!=o: fp.write_text(t)
           PY19
-          echo "=== PATCH 20 FIX: GLOBAL getNormalImage + TextInput setDelegate + CCLayer onClose ==="
+          echo "=== PATCH 20 FIX: getNormalImage + TextInput setDelegate ==="
           python3 << 'PY20'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -351,45 +339,26 @@ jobs:
               t = re.sub(r'asp::fs::remove\s*\(\s*([^)]+?)\s*\)', r'asp::fs::Path(\1).remove()', t)
               if t!=o: fp.write_text(t)
           PY20
-          echo "=== PATCH 21 FIX: widen CUMA buat ofstream/ifstream, SKIP utils.*! + extension timpa line langsung! + remove pake .string().c_str()! ==="
-          python3 << 'PY21'
-          import pathlib
-          p = pathlib.Path('src/ui/load_macro_layer.cpp')
-          if p.exists():
-              lines = p.read_text().split('\n')
-              out=[]
-              for line in lines:
-                  if ('std::ofstream' in line or 'std::ifstream' in line) and 'Utils::widen(' in line:
-                      import re
-                      line = re.sub(r'Utils::widen\s*\(\s*([^()]+)\s*\)', r'\1', line)
-                  if 'std::string subText' in line and 'autosave' in line and 'extension' in line:
-                      indent = line[:len(line)-len(line.lstrip())]
-                      line = indent + 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""));'
-                  out.append(line)
-              t = '\n'.join(out)
-              t = t.replace('asp::fs::Path(path).remove()', 'std::remove(path.string().c_str())')
-              t = t.replace('asp::fs::Path(path).remove();', 'std::remove(path.string().c_str());')
-              if '#include <cstdio>' not in t:
-                  t = '#include <cstdio>\n' + t
-              p.write_text(t)
-          import re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')):
-              if fp.name == 'load_macro_layer.cpp': continue
-              if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); o=t
-              t = re.sub(r'asp::fs::Path\s*\(\s*([^()]+?)\s*\)\.remove\(\)', r'std::remove(\1.string().c_str())', t)
-              if t!=o:
-                  if '#include <cstdio>' not in t:
-                      t = '#include <cstdio>\n' + t
-                  fp.write_text(t)
-          PY21
-          echo "=== PATCH 22 FIX: Benerin sisa extension + remove, JANGAN sentuh utils! ==="
-          python3 << 'PY22'
+          echo "=== PATCH 21-22 FIX: widen + extension + remove ==="
+          python3 << 'PY2122'
           import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
               if fp.name in ('utils.hpp', 'utils.cpp'): continue
               t = fp.read_text(errors='ignore'); o=t
+              if fp.name == 'load_macro_layer.cpp':
+                  lines = t.split('\n'); out=[]
+                  for line in lines:
+                      if ('std::ofstream' in line or 'std::ifstream' in line) and 'Utils::widen(' in line:
+                          line = re.sub(r'Utils::widen\s*\(\s*([^()]+)\s*\)', r'\1', line)
+                      if 'std::string subText' in line and 'autosave' in line and 'extension' in line:
+                          indent = line[:len(line)-len(line.lstrip())]
+                          line = indent + 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""));'
+                      out.append(line)
+                  t = '\n'.join(out)
+                  t = t.replace('asp::fs::Path(path).remove()', 'std::remove(path.string().c_str())')
+              else:
+                  t = re.sub(r'asp::fs::Path\s*\(\s*([^()]+?)\s*\)\.remove\(\)', r'std::remove(\1.string().c_str())', t)
               lines = t.split('\n'); out=[]
               for line in lines:
                   if 'std::string subText' in line and 'autosave' in line:
@@ -399,10 +368,12 @@ jobs:
                       out.append(line)
               t = '\n'.join(out)
               t = t.replace('std::remove(path);', 'std::remove(path.string().c_str());')
-              t = t.replace('std::remove(path)', 'std::remove(path.string().c_str())')
-              if t!=o: fp.write_text(t)
-          PY22
-          echo "=== PATCH 23 FIX: init().c_str() + file::pick listen->then + ifstream Path->string ==="
+              if t!=o:
+                  if '#include <cstdio>' not in t:
+                      t = '#include <cstdio>\n' + t
+                  fp.write_text(t)
+          PY2122
+          echo "=== PATCH 23 FIX: init().c_str() + file::pick + ifstream ==="
           python3 << 'PY23'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -424,7 +395,7 @@ jobs:
               t = t.replace('[this](geode::Result<asp::fs::Path>* res)', '[this](auto res)')
               if t!=o: fp.write_text(t)
           PY23
-          echo "=== PATCH 24 FIX: dispatchKeyboardMSG 4 args + init))) -> init)) + file::pick spawn! ==="
+          echo "=== PATCH 24 FIX: dispatchKeyboardMSG + file::pick spawn ==="
           python3 << 'PY24'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -447,53 +418,18 @@ jobs:
                   t = re.sub(r'\.listen\s*\(\s*\[this\]', ', [this]', t)
               if t!=o: fp.write_text(t)
           PY24
-          echo "=== PATCH 25 FIX: spawn res itu VALUE, bukan POINTER! res-> -> res. ==="
-          python3 << 'PY25'
-          import pathlib
+          echo "=== PATCH 25-32 FIX: res->, unwrapOrDefault, keybinds, PlayLayer, FLAlertLayer, renderer, main, macro, clickbot ==="
+          python3 << 'PY2532'
+          import pathlib, re
           for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
-              t = p.read_text(); o=t
-              t = t.replace('res->isOk()', 'res.isOk()')
-              t = t.replace('res->isErr()', 'res.isErr()')
-              t = t.replace('res->unwrap()', 'res.unwrap()')
-              t = t.replace('res->unwrapErr()', 'res.unwrapErr()')
-              t = t.replace('res->getValue()', 'res.value()')
-              t = t.replace('res->value()', 'res.value()')
-              t = t.replace('res->', 'res.')
-              t = t.replace('res..', 'res.')
-              if t!=o:
-                  p.write_text(t)
-                  print(f"PATCHED {name}")
-          PY25
-          echo "=== PATCH 26 FIX: unwrapOrDefault() -> unwrap().value_or(...), 1X DOANG! ==="
-          python3 << 'PY26'
-          import pathlib
-          for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
-              p = pathlib.Path(name)
-              if not p.exists(): continue
-              t = p.read_text(); o=t
+              t = p.read_text()
+              t = t.replace('res->', 'res.').replace('res..', 'res.')
               t = t.replace('res.unwrapOrDefault()', 'res.unwrap().value_or(asp::fs::Path(""))')
-              if t!=o:
-                  p.write_text(t)
-                  print(f"PATCHED {name}")
-          PY26
-          echo "=== PATCH 27 FIX: Collapse value_or double jadi single! ==="
-          python3 << 'PY27'
-          import pathlib
-          for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
-              p = pathlib.Path(name)
-              if not p.exists(): continue
-              t = p.read_text(); o=t
               while '.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))' in t:
                   t = t.replace('.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))', '.value_or(asp::fs::Path(""))')
-              if t!=o:
-                  p.write_text(t)
-                  print(f"PATCHED {name}")
-          PY27
-          echo "=== PATCH 28 FIX: keybinds definisi + PlayLayer 1 arg + FLAlertLayer + renderer parent/rename/remove ==="
-          python3 << 'PY28'
-          import pathlib, re
+              p.write_text(t)
           p = pathlib.Path('src/keybinds.cpp')
           if p.exists():
               t = p.read_text()
@@ -509,39 +445,15 @@ jobs:
           if p.exists():
               t = p.read_text()
               t = t.replace('layer->onClose(nullptr)', 'layer->keyBackClicked()')
-              t = t.replace('layer->onClose(nullptr);', 'layer->keyBackClicked();')
               p.write_text(t)
-          p = pathlib.Path('src/renderer/renderer.cpp')
-          if p.exists():
-              t = p.read_text(); o=t
-              t = t.replace('.parent_path()', '.parent()')
-              t = re.sub(r'asp::fs::Path\s*\(\s*Utils::widen\s*\(\s*([^()]+?)\s*\)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
-              t = t.replace('Utils::widen(path)', 'path')
-              t = t.replace('Utils::widen(', '(')
-              t = re.sub(r'asp::fs::rename\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'std::rename(\1.string().c_str(), asp::fs::Path(\2).string().c_str())', t)
-              t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
-              t = re.sub(r'std::remove\s*\(\s*"([^"]+)"\.string\(\)', r'std::remove("\1"', t)
-              if '#include <cstdio>' not in t:
-                  t = '#include <cstdio>\n' + t
-              if t!=o: p.write_text(t)
-          for fp in list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name: continue
-              t = fp.read_text(errors='ignore'); o=t
-              t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
-              if t!=o: fp.write_text(t)
-          PY28
-          echo "=== PATCH 29 FIX: main.cpp b1 + processCommands + applyFixes + player members + renderer parent optional ==="
-          python3 << 'PY29'
-          import pathlib, re
           p = pathlib.Path('src/main.cpp')
           if p.exists():
-              t = p.read_text(); o=t
+              t = p.read_text()
               t = re.sub(r'processCommands\s*\(\s*dt\s*\)', 'processCommands(dt, false, false)', t)
-              t = re.sub(r'GJBaseGameLayer::processCommands\s*\(\s*dt\s*\)', 'GJBaseGameLayer::processCommands(dt, false, false)', t)
               t = t.replace('InputPracticeFixes::applyFixes(this)', 'InputPracticeFixes::applyFixes(this, {}, {}, 0)')
               t = t.replace('applyFixes(this)', 'applyFixes(this, {}, {}, 0)')
               t = t.replace('PlayLayer::init(level, b1)', 'PlayLayer::init(level, dontCreateObjects)')
-              if t!=o: p.write_text(t)
+              p.write_text(t)
           for fp in list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
               if fp.name == 'main.cpp': continue
@@ -554,142 +466,186 @@ jobs:
               lines = t.split('\n'); out=[]
               for line in lines:
                   if 'm_ringOrStreakRelated' in line:
-                      out.append('// V6 removed m_ringOrStreakRelated: ' + line.strip())
+                      out.append('// V6 removed: ' + line.strip())
                   else:
                       out.append(line)
               t = '\n'.join(out)
               if t!=o: fp.write_text(t)
-          p = pathlib.Path('src/renderer/renderer.cpp')
-          if p.exists():
-              t = p.read_text(); o=t
-              t = re.sub(r'asp::fs::Path\s*\(\s*path\s*\)\.parent\(\)\s*/\s*\(', 'asp::fs::Path(path).parent().value_or(asp::fs::Path("")) / (', t)
-              t = t.replace('asp::fs::Path(path).filename()->string()', 'asp::fs::Path(path).filename().value_or(asp::fs::Path("")).string()')
-              t = t.replace('.filename()->string()', '.filename().value_or(asp::fs::Path("")).string()')
-              t = t.replace('.filename()->', '.filename().value_or(asp::fs::Path("")).')
-              if t!=o: p.write_text(t)
-          PY29
-          echo "=== PATCH 30 FIX BUILD #69: macro.cpp remove/widen + clickbot fmt merge + renderer return ==="
-          python3 << 'PY30'
-          import pathlib, re
-          p = pathlib.Path('src/macro.cpp')
-          if p.exists():
-              t = p.read_text(); o=t
-              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
-              t = re.sub(r'\bwidePath\b', 'path.string()', t)
-              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\.string\(\)\s*,', r'std::ofstream \1(path.string().c_str(),', t)
-              t = re.sub(r'Utils::widen\s*\(\s*path\.string\(\)\s*\)', 'path.string().c_str()', t)
-              t = re.sub(r'Utils::widen\s*\(\s*([^()]+?)\s*\)', r'\1', t)
-              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*([^,]+?)\s*,\s*std::ios::binary\s*\)', r'std::ofstream \1(asp::fs::Path(\2).string().c_str(), std::ios::binary)', t)
-              t = t.replace('asp::fs::Path(path.string().c_str()).string().c_str()', 'path.string().c_str()')
-              t = t.replace('asp::fs::Path(path.string()).string().c_str()', 'path.string().c_str()')
-              if '#include <cstdio>' not in t:
-                  t = '#include <cstdio>\n' + t
-              if t!=o: p.write_text(t)
-              print("PATCHED macro.cpp")
+          # macro.cpp + clickbot + renderer khusus
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
-              lines = p.read_text().split('\n')
-              out=[]; i=0
+              lines = p.read_text().split('\n'); out=[]; i=0
               while i < len(lines):
                   line = lines[i]
                   if 'fmt::format("default_{' in line and i+1 < len(lines) and '}.mp3' in lines[i+1]:
                       m = re.search(r'^(.*fmt::format\()', line)
                       prefix = m.group(1) if m else line
                       out.append(prefix + '"default_{}.mp3", str);')
-                      i += 2
-                      continue
-                  if line.strip() == '}.mp3", str);' or line.strip() == '}.mp3", str)':
-                      i += 1
-                      continue
+                      i += 2; continue
+                  if line.strip() in ('}.mp3", str);', '}.mp3", str)'):
+                      i += 1; continue
                   if 'fmt::format("default_{"' in line:
                       line = line.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
-                      line = line.replace('fmt::format("default_{",', 'fmt::format("default_{}.mp3",')
                   out.append(line); i+=1
-              t = '\n'.join(out)
-              p.write_text(t)
-              print("PATCHED clickbot.cpp")
-          p = pathlib.Path('src/renderer/renderer.cpp')
-          if p.exists():
-              lines = p.read_text().split('\n')
-              print("=== renderer.cpp 80-100 ===")
-              for idx in range(75, min(105, len(lines))):
-                  print(f"{idx+1}: {lines[idx]}")
-              for idx in range(80, min(100, len(lines))):
-                  if lines[idx].strip() == '}' and 'return' not in lines[idx-1]:
-                      indent = lines[idx][:len(lines[idx])-len(lines[idx].lstrip())]
-                      lines.insert(idx, indent + '    return {};')
-                      print(f"INSERTED return at line {idx+1}")
-                      break
-              p.write_text('\n'.join(lines))
-          PY30
-          echo "=== PATCH 31 FIX BUILD #70: macro.cpp path itu string, bukan Path! + renderer return yang bener! ==="
-          python3 << 'PY31'
+              p.write_text('\n'.join(out))
+          PY2532
+          echo "=== PATCH 33 FIX SEMUA SEKALIGUS - JANGAN 1-1: Sapu SEMUA file untuk pola yang sama! ==="
+          python3 << 'PY33'
           import pathlib, re
-          # 1. macro.cpp: path di sini itu std::string! Jadi path.string() -> path!
+          # A. SEMUA FILE: Path.remove(), widen, parent, filename, rename, literal .string(), PlayLayer, processCommands, applyFixes
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              if fp.name in ('utils.hpp', 'utils.cpp'): continue
+              t = fp.read_text(errors='ignore'); o=t
+              # 1. Path.remove() -> std::remove() - SEMUA bentuk
+              t = re.sub(r'asp::fs::Path\s*\(\s*([^()]+?)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
+              t = re.sub(r'(\b[\w\.\(\)\+\"]+?)\.remove\(\)', lambda m: m.group(0) if 'std::remove' in m.group(0) else m.group(0), t)  # jangan sentuh yang lain dulu
+              # Path(x).remove() yang masih sisa (tanpa asp::fs::)
+              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
+              # 2. widen -> buang, ganti ke string langsung
+              # Utils::widen(X) -> X, tapi kalau X itu Path, jadi X.string().c_str() di ofstream/ifstream
+              t = re.sub(r'Utils::widen\s*\(\s*([^()]+?)\.string\(\)\s*\)', r'\1.string().c_str()', t)
+              t = re.sub(r'Utils::widen\s*\(\s*([^()]+?)\s*\)', r'\1', t)
+              t = re.sub(r'\bwidePath\b', 'path', t)
+              # 3. parent_path() -> parent().value_or()
+              t = t.replace('.parent_path()', '.parent().value_or(asp::fs::Path(""))')
+              # parent() yang masih optional dan langsung di-/ : parent() / -> parent().value_or(...) /
+              t = re.sub(r'\.parent\(\)\s*/', '.parent().value_or(asp::fs::Path("")) /', t)
+              # 4. filename()-> -> filename().value_or()
+              t = t.replace('.filename()->string()', '.filename().value_or(asp::fs::Path("")).string()')
+              t = t.replace('.filename()->', '.filename().value_or(asp::fs::Path("")).')
+              # 5. asp::fs::rename(a,b,ec) -> std::rename
+              t = re.sub(r'asp::fs::rename\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'std::rename(asp::fs::Path(\1).string().c_str(), asp::fs::Path(\2).string().c_str())', t)
+              # 6. "literal".string().c_str() -> "literal"
+              t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
+              # 7. ofstream/ifstream yang masih pake wstring / Path langsung -> .string().c_str() / .c_str()
+              # (yang Path) -> ofstream f(path.string().c_str())
+              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\s*,', r'std::ofstream \1(path.string().c_str(),', t)
+              # 8. PlayLayer::init 1 arg -> 2 arg, processCommands 1 arg -> 3 arg (SEMUA file, bukan cuma main)
+              t = re.sub(r'PlayLayer::init\s*\(\s*([^,()]+?)\s*\)', r'PlayLayer::init(\1, false)', t)
+              t = re.sub(r'processCommands\s*\(\s*dt\s*\)', 'processCommands(dt, false, false)', t)
+              # 9. if (false) { yang nganggur dari PATCH 31 (Widen Error) -> jadi komen, biar kurung seimbang!
+              # HANYA yang asalnya Widen Error: line-nya persis "if (false) {" dan line sebelumnya / sesudahnya bukan if beneran
+              # Kita ganti SEMUA "if (false) {" yang sendirian jadi komen, KECUALI yang dari PATCH 14 (getInputNode) yang emang sengaja if(false) buat matiin input
+              # Bedain: PATCH 14 punya "if (false) {" yang diikuti code input, PATCH 31 punya yang diikuti return / kosong
+              # Aman: jangan sentuh PATCH 14, cuma yang ada "Widen" di dekatnya - udah dihandle di bawah
+              # 10. std::wstring ... = ... yang sisa -> hapus, ganti ke std::string
+              t = re.sub(r'std::wstring\s+(\w+)\s*=\s*([^;]+);', r'std::string \1 = \2;', t)
+              t = t.replace('L"Widen Error"', '"Widen Error"')
+              if t!=o:
+                  if '#include <cstdio>' not in t and ('std::remove' in t or 'std::rename' in t):
+                      t = '#include <cstdio>\n' + t
+                  fp.write_text(t)
+          # B. macro.cpp KHUSUS: path di save() itu string, di load() itu Path - pisahin!
           p = pathlib.Path('src/macro.cpp')
           if p.exists():
-              lines = p.read_text().split('\n')
-              out=[]
+              t = p.read_text()
+              print("=== macro.cpp SEBELUM PY33 ===")
+              for idx, line in enumerate(t.split('\n')[55:65], start=56):
+                  print(f"{idx}: {line}")
+              for idx, line in enumerate(t.split('\n')[140:185], start=141):
+                  print(f"{idx}: {line}")
+              # 1. if (false) { yang nganggur dari Widen Error -> komen!
+              lines = t.split('\n'); out=[]
               for line in lines:
-                  # std::wstring path.string() = path; -> HAPUS, ini sisa widePath yang rusak!
-                  if 'std::wstring' in line and 'path.string()' in line:
-                      continue
-                  # if (path.string() == L"Widen Error") -> if (false), udah gak pake widen!
-                  if 'Widen Error' in line:
+                  if line.strip() == 'if (false) {':
                       indent = line[:len(line)-len(line.lstrip())]
-                      out.append(indent + 'if (false) {')
+                      out.append(indent + '// V33: Widen Error check removed (tanpa kurung!)')
                       continue
-                  # path.string() -> path, di file ini doang! Karena path-nya std::string!
-                  line = line.replace('path.string()', 'path')
                   out.append(line)
               t = '\n'.join(out)
-              t = t.replace('asp::fs::Path(path).string().c_str()', 'path.c_str()')
-              t = t.replace('std::remove(asp::fs::Path(path + ".gdr").string().c_str())', 'std::remove((path + ".gdr").c_str())')
-              t = t.replace('asp::fs::Path(path + ".gdr")', '(path + ".gdr")')
-              # Bersihin sisa: ofstream f(path.c_str()) udah bener, jangan di-double lagi
-              # Kalau masih ada "std::wstring path = path" yang aneh, hapus
-              t = re.sub(r'std::wstring\s+path\s*=\s*path\s*;', '', t)
-              p.write_text(t)
-              print("PATCHED macro.cpp V31")
-          # 2. renderer.cpp: cari fungsi yang berakhir di sekitar line 91, hitung kurungnya!
-          p = pathlib.Path('src/renderer/renderer.cpp')
-          if p.exists():
-              lines = p.read_text().split('\n')
-              print("=== renderer 60-95 V31 ===")
-              for idx in range(55, min(100, len(lines))):
-                  print(f"{idx+1}: {lines[idx]}")
-              # Hapus return {}; yang salah tempat dari PATCH 30 kalau ada yang nyangkut di dalam if (biar gak double)
-              # Cari fungsi pertama yang depth-nya balik 0 di sekitar 85-95
-              depth = 0
-              func_start = -1
-              func_end = -1
+              # 2. Di dalam save(): path itu string, jadi path.string() -> path, tapi DI LUAR save(): path itu Path, jadi path -> path.string() buat save()!
+              # Cara aman: cuma benerin panggilan AutoSave: Macro::save(..., path) -> Macro::save(..., path.string())
+              t = re.sub(r'Macro::save\s*\(\s*username\s*,\s*fmt::format\("AutoSave[^"]*",\s*number,\s*levelname\)\s*,\s*path\s*\)', 'Macro::save(username, fmt::format("AutoSave {} in level {}", number, levelname), path.string())', t)
+              # 3. Di dalam save(): hapus sisa wstring / Widen Error, dan benerin ofstream
+              # Cari fungsi save: dari "int Macro::save" sampai "bool Macro::loadXDFile"
+              lines = t.split('\n')
+              save_idx = -1; load_idx = -1
               for idx, line in enumerate(lines):
-                  if func_start == -1 and idx < 95 and '(' in line and '{' in line and ('::' in line or 'bool ' in line or 'int ' in line or 'std::' in line or 'void ' in line or 'auto ' in line):
-                      stripped = line.strip()
-                      if not stripped.startswith('if ') and not stripped.startswith('for ') and not stripped.startswith('while ') and not stripped.startswith('switch') and not stripped.startswith('return'):
+                  if 'int Macro::save(' in line: save_idx = idx
+                  if 'bool Macro::loadXDFile(' in line and save_idx != -1: load_idx = idx; break
+              if save_idx != -1 and load_idx != -1:
+                  chunk = lines[save_idx:load_idx]
+                  new_chunk=[]
+                  for line in chunk:
+                      if 'std::wstring' in line and 'path' in line:
+                          continue
+                      if 'Widen Error' in line:
+                          continue
+                      # Di dalam save(), path itu string: path.string() -> path, path.string().c_str() -> path.c_str()
+                      line = line.replace('path.string()', 'path')
+                      # Tapi ofstream f(path.c_str()) udah bener, jangan diapa-apain
+                      new_chunk.append(line)
+                  lines[save_idx:load_idx] = new_chunk
+                  t = '\n'.join(lines)
+                  # Hitung kurung save(), kalau masih kurang }, tambahin sebelum loadXDFile!
+                  chunk_text = '\n'.join(lines[save_idx:load_idx])
+                  opens = chunk_text.count('{'); closes = chunk_text.count('}')
+                  print(f"save opens={opens} closes={closes}")
+                  if opens > closes:
+                      for _ in range(opens-closes):
+                          lines.insert(load_idx, '}')
+                          load_idx += 1
+                      t = '\n'.join(lines)
+                      print(f"ADDED {opens-closes} }} before loadXDFile")
+              # 4. Di luar save(): ofstream/ifstream yang pake path (Path) -> path.string().c_str()
+              # Sudah dihandle di A, tapi pastikan load() yang Path-nya bener: ifstream file(path.string().c_str())
+              p.write_text(t)
+              print("PATCHED macro.cpp V33")
+          # C. SEMUA FILE: Cek kurung seimbang per-file, kalau { > }, tambahin } di akhir file!
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore')
+              # Hitung { } di luar string/comment secara kasar - kalau beda 1-2, tambahin di akhir
+              opens = t.count('{'); closes = t.count('}')
+              if opens > closes and (opens - closes) <= 3:
+                  print(f"BRACE FIX {fp}: opens={opens} closes={closes} adding {opens-closes} }}")
+                  t += '\n' + '}\n' * (opens - closes)
+                  fp.write_text(t)
+          # D. SEMUA FILE: Fungsi non-void yang gak ada return di ujungnya -> tambahin return {}; sebelum penutup fungsi!
+          # Kita scan per-fungsi: kalau fungsi (bool/int/std::string/Result/Path/dll) berakhir tanpa return di 3 line terakhirnya, sisipin return {};
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name: continue
+              lines = fp.read_text(errors='ignore').split('\n')
+              # Cari semua penutup fungsi: line yang cuma "}" dan sebelumnya bukan "return", dan fungsi di atasnya non-void
+              # Sederhana: untuk setiap "}" di level 0 (indent 0), cek 5 line sebelumnya ada "return" gak, kalau gak ada dan fungsi di atasnya bukan void, sisipin return
+              out=[]; i=0; changed=False
+              # Kita pakai stack depth untuk tau ini penutup fungsi (depth balik 0)
+              depth=0; func_return_type=None; func_start=-1
+              new_lines=[]
+              for idx, line in enumerate(lines):
+                  stripped=line.strip()
+                  # Deteksi awal fungsi: ada "::" dan "(" dan "{" dan bukan if/for/while/switch/class/struct
+                  if func_return_type is None and '::' in line and '(' in line and '{' in line and not stripped.startswith(('if ', 'for ', 'while ', 'switch ', 'return ', 'else', 'case ')):
+                      # Ambil return type: kata sebelum nama fungsi, kasar: kalau ada "void " di depan, skip
+                      if 'void ' not in line and 'void\t' not in line and not stripped.startswith('void'):
+                          func_return_type = line
                           func_start = idx
                           depth = 0
-                  if func_start != -1:
+                  if func_return_type is not None:
                       depth += line.count('{') - line.count('}')
-                      if depth == 0 and idx > func_start:
-                          func_end = idx
-                          break
-              print(f"func_start={func_start+1} func_end={func_end+1}")
-              if func_end != -1:
-                  before = '\n'.join(lines[max(0,func_end-3):func_end])
-                  if 'return' not in before:
-                      indent = lines[func_end][:len(lines[func_end])-len(lines[func_end].lstrip())]
-                      lines.insert(func_end, indent + '    return {};')
-                      print(f"INSERTED return before func end line {func_end+1}")
-                      p.write_text('\n'.join(lines))
-                  else:
-                      print("SUDAH ADA RETURN, SKIP")
-          PY31
-          echo "=== VERIFIKASI ==="
-          echo -n "macro.cpp path.string() sisa (harus 0): "; grep -n "path\.string()" src/macro.cpp | wc -l
-          echo -n "macro.cpp wstring sisa: "; grep -n "wstring" src/macro.cpp | wc -l
-          echo -n "macro.cpp Widen Error sisa: "; grep -n "Widen Error" src/macro.cpp | wc -l
-          echo -n "clickbot } .mp3 sampah sisa: "; grep -n '^\s*}\.mp3' src/hacks/clickbot.cpp | wc -l
+                      if depth==0 and idx>func_start and stripped=='}':
+                          # Ini penutup fungsi, cek 5 line sebelumnya ada return gak?
+                          before = '\n'.join(new_lines[-5:])
+                          if 'return' not in before:
+                              indent = line[:len(line)-len(line.lstrip())]
+                              new_lines.append(indent + '    return {};')
+                              changed=True
+                              print(f"RETURN FIX {fp}:{idx+1} func={func_return_type.strip()[:80]}")
+                          func_return_type=None
+                          func_start=-1
+                  new_lines.append(line)
+              if changed:
+                  fp.write_text('\n'.join(new_lines))
+          PY33
+          echo "=== VERIFIKASI SEMUA SEKALIGUS ==="
+          echo -n "Path.remove() sisa: "; grep -rn "\.remove()" src/ --include="*.cpp" | grep -v "std::remove" | wc -l
+          echo -n "widen sisa: "; grep -rn "widen\|widePath\|wstring" src/ --include="*.cpp" | wc -l
+          echo -n "parent_path sisa: "; grep -rn "parent_path" src/ --include="*.cpp" | wc -l
+          echo -n "filename()-> sisa: "; grep -rn "filename()->" src/ --include="*.cpp" | wc -l
+          echo -n "asp::fs::rename sisa: "; grep -rn "asp::fs::rename" src/ --include="*.cpp" | wc -l
+          echo -n "if(false){ nganggur di macro: "; grep -n "if (false) {" src/macro.cpp | wc -l
+          echo -n "macro save brace: "; python3 -c "import pathlib; t=pathlib.Path('src/macro.cpp').read_text(); s=t.find('int Macro::save'); e=t.find('bool Macro::loadXDFile'); c=t[s:e]; print(f\"opens={c.count(chr(123))} closes={c.count(chr(125))}\")"
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

@@ -6,25 +6,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V3 - Rombak Total + Fix Dir.hpp
+      - name: Unzip + Auto Patch V4 - Fix Dir.hpp di SEMUA file termasuk json.hpp
         run: |
           ls -la
           unzip -o src.zip
           ls -la src/
-          python3 << 'PYV3'
+          python3 << 'PYV4'
           import pathlib, re
+          # --- 0. FIX Dir.hpp DI SEMUA FILE, TERMASUK json.hpp - INI YANG KELEWAT DI V3 ---
+          # json.hpp di-skip buat transform lain, TAPI WAJIB di-fix buat Dir.hpp!
+          for fp in list(pathlib.Path('src').rglob('*.hpp'))+list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.h')):
+              t = fp.read_text(errors='ignore')
+              if 'asp/fs/Dir.hpp' in t:
+                  t = t.replace('asp/fs/Dir.hpp','asp/fs/Path.hpp')
+                  fp.write_text(t)
+                  print(f'V4 Dir.hpp->Path.hpp di {fp} - TERMASUK json.hpp!')
           def fix_file(fp):
               t = fp.read_text(errors='ignore'); o = t
-              # --- 0. Dir.hpp -> Path.hpp - INI YANG HILANG DI V2 KEMARIN, SEKARANG DIKUNCI DI SINI ---
-              # Di Geode 6.1 Dir.hpp gak ada, gabung ke Path.hpp. Idempotent: kalo udah Path.hpp, di-skip.
-              if 'asp/fs/Dir.hpp' in t:
-                  t = t.replace('#include <asp/fs/Dir.hpp>','#include <asp/fs/Path.hpp>')
-                  t = t.replace('asp/fs/Dir.hpp','asp/fs/Path.hpp')
-                  print(f'V3 Dir.hpp->Path.hpp di {fp}')
               lines = t.split('\n')
               out = []
               for line in lines:
-                  s = line.strip()
                   is_def = bool(re.search(r'^\s*(std::wstring|void|bool|auto)\s+.*(Utils::widen|::setup|::init|dispatchKeyboardMSG|processCommands)\s*\(', line))
                   if not is_def:
                       if 'onClickTrackNode' in line: continue
@@ -87,7 +88,8 @@ jobs:
                       if l.strip().startswith('#include'): li=i
                   if li>=0: ls.insert(li+1,shim); t='\n'.join(ls)
                   else: t=shim+'\n'+t
-              if t!=o: fp.write_text(t); print(f'V3 fixed {fp}')
+              if t!=o: fp.write_text(t); print(f'V4 fixed {fp}')
+          # Transform lain SKIP json.hpp, tapi Dir.hpp udah di-fix di atas!
           for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               fix_file(fp)
@@ -126,7 +128,7 @@ jobs:
               t=p.read_text()
               if 'std::wstring const char* str' in t:
                   t=re.sub(r'std::wstring\s+const char\*\s*str\s*\{.*?^\}', 'std::wstring Utils::widen(const char* str) { if(!str) return L""; std::wstring result; for(const char* p=str; *p; ++p) result.push_back((wchar_t)(unsigned char)*p); return result; }', t, flags=re.DOTALL|re.MULTILINE)
-                  p.write_text(t); print('V3 utils.cpp diperbaiki')
+                  p.write_text(t); print('V4 utils.cpp diperbaiki')
               if 'NineSlice' not in t: t=t+'\nvoid Utils::setBackgroundColor(geode::NineSlice* bg){ cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color"); if(color==ccc3(51,68,153)) color=ccc3(255,255,255); bg->setColor(color); }\n'; p.write_text(t)
           p=pathlib.Path('src/utils/utils.hpp')
           if p.exists():
@@ -145,16 +147,12 @@ jobs:
               if 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);' in t: t=t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value jsonData = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(jsonData);')
               if 'g.mod->setSavedValue(str, setts);' in t: t=t.replace('g.mod->setSavedValue(str, setts);','matjson::Value jsonData2 = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData2);')
               p.write_text(t)
-          print('PATCH V3 done - Dir.hpp dikunci, rantai dikunci')
-          PYV3
+          print('PATCH V4 done - Dir.hpp di SEMUA file termasuk json.hpp!')
+          PYV4
           echo "=== VERIFIKASI: error lama harus 0 ==="
-          echo -n "Dir.hpp: "; grep -r "asp/fs/Dir.hpp" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "onClickTrackNode: "; grep -r "onClickTrackNode" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "m_cursor: "; grep -r "m_cursor" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "getNormalImage: "; grep -r "getNormalImage" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "keyBackClicked: "; grep -r "keyBackClicked" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "std::wstring const char: "; grep -r "std::wstring const char" src/ --include="*.cpp" | wc -l
-          echo -n "render_settings.hpp include: "; grep -n "asp/fs" src/renderer/ffmpeg/render_settings.hpp || true
+          echo -n "Dir.hpp SISA: "; grep -r "asp/fs/Dir.hpp" src/ --include="*.cpp" --include="*.hpp" --include="*.h" | wc -l
+          echo -n "Dir.hpp di json.hpp: "; grep -c "asp/fs/Dir.hpp" src/gdr/json.hpp || echo "0 - BERSIH!"
+          echo -n "Dir.hpp di render_settings: "; grep -c "asp/fs/Dir.hpp" src/renderer/ffmpeg/render_settings.hpp || echo "0 - BERSIH!"
           ls -la
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

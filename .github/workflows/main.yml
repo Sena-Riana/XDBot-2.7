@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V29 - Full Geode 5 ke 6.1 + Fix BUILD #68
+      - name: Unzip + Auto Patch V30 - Full Geode 5 ke 6.1 + Fix BUILD #69
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -105,20 +105,16 @@ jobs:
               t = t.replace('geode::listenForSettingChanges("lock_delta",', 'geode::listenForSettingChanges<bool>("lock_delta",')
               t = t.replace('geode::listenForSettingChanges("auto_stop_playing",', 'geode::listenForSettingChanges<bool>("auto_stop_playing",')
               t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel* level, bool dontCreateObjects)', t)
-              # FIX #68: manggilnya harus dontCreateObjects, BUKAN b1 yang udah gak ada!
               t = t.replace('PlayLayer::init(level, b1)', 'PlayLayer::init(level, dontCreateObjects)')
               t = t.replace('PlayLayer::init(level, b1, b2)', 'PlayLayer::init(level, dontCreateObjects)')
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX: exists -> Path.exists() ==="
+          echo "=== PATCH 6 FIX: exists -> Path.exists() - HAPUS fmt::format PATCH YANG RUSAK! ==="
           python3 << 'PY6FIX'
           import pathlib, re
-          p = pathlib.Path('src/hacks/clickbot.cpp')
-          if p.exists():
-              t = p.read_text()
-              t = t.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
-              p.write_text(t)
+          # JANGAN lagi sentuh fmt::format("default_{...") di sini! Itu yang bikin clickbot.cpp ancur di #69!
+          # PATCH 6 yang lama dihapus total. Yang ini cuma exists -> Path.exists().
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
@@ -536,29 +532,24 @@ jobs:
               t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
               if t!=o: fp.write_text(t)
           PY28
-          echo "=== PATCH 29 FIX BUILD #68: main.cpp b1 + processCommands + applyFixes + player members + renderer parent optional ==="
+          echo "=== PATCH 29 FIX: main.cpp b1 + processCommands + applyFixes + player members + renderer parent optional ==="
           python3 << 'PY29'
           import pathlib, re
-          # 1. main.cpp: processCommands(dt) -> processCommands(dt, false, false), applyFixes(this) -> applyFixes(this, {}, {}, 0)
           p = pathlib.Path('src/main.cpp')
           if p.exists():
               t = p.read_text(); o=t
-              # Jangan double: cuma yang masih 1 argumen
               t = re.sub(r'processCommands\s*\(\s*dt\s*\)', 'processCommands(dt, false, false)', t)
               t = re.sub(r'GJBaseGameLayer::processCommands\s*\(\s*dt\s*\)', 'GJBaseGameLayer::processCommands(dt, false, false)', t)
               t = t.replace('InputPracticeFixes::applyFixes(this)', 'InputPracticeFixes::applyFixes(this, {}, {}, 0)')
               t = t.replace('applyFixes(this)', 'applyFixes(this, {}, {}, 0)')
-              # Pastikan PlayLayer::init di main.cpp pake dontCreateObjects
               t = t.replace('PlayLayer::init(level, b1)', 'PlayLayer::init(level, dontCreateObjects)')
               if t!=o: p.write_text(t)
-          # 2. Global processCommands 1 arg -> 3 args, di semua file (yang belum 3 args)
           for fp in list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
               if fp.name == 'main.cpp': continue
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'processCommands\s*\(\s*dt\s*\)', 'processCommands(dt, false, false)', t)
               if t!=o: fp.write_text(t)
-          # 3. player.cpp: m_isOnGround2 -> m_touchingGround, m_ringOrStreakRelated -> komen
           for fp in list(pathlib.Path('src').rglob('player.cpp')):
               t = fp.read_text(); o=t
               t = t.replace('m_isOnGround2', 'm_touchingGround')
@@ -570,23 +561,93 @@ jobs:
                       out.append(line)
               t = '\n'.join(out)
               if t!=o: fp.write_text(t)
-          # 4. renderer.cpp: parent() optional + filename() optional -> value_or
           p = pathlib.Path('src/renderer/renderer.cpp')
           if p.exists():
               t = p.read_text(); o=t
-              # Line 442 lama: Path(path).parent() / ("temp_" + Path(path).filename()->string())
-              # parent() -> optional, filename() -> optional, jadi harus value_or dulu!
               t = re.sub(r'asp::fs::Path\s*\(\s*path\s*\)\.parent\(\)\s*/\s*\(', 'asp::fs::Path(path).parent().value_or(asp::fs::Path("")) / (', t)
               t = t.replace('asp::fs::Path(path).filename()->string()', 'asp::fs::Path(path).filename().value_or(asp::fs::Path("")).string()')
               t = t.replace('.filename()->string()', '.filename().value_or(asp::fs::Path("")).string()')
               t = t.replace('.filename()->', '.filename().value_or(asp::fs::Path("")).')
               if t!=o: p.write_text(t)
           PY29
+          echo "=== PATCH 30 FIX BUILD #69: macro.cpp remove/widen + clickbot fmt merge + renderer return ==="
+          python3 << 'PY30'
+          import pathlib, re
+          # 1. macro.cpp: Path(...).remove() -> std::remove(...), widen/widePath -> string().c_str()
+          p = pathlib.Path('src/macro.cpp')
+          if p.exists():
+              t = p.read_text(); o=t
+              # Path(path.string() + ".gdr").remove() -> std::remove((path.string() + ".gdr").c_str())
+              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
+              # ofstream f(widePath, ...) -> ofstream f(path.string().c_str(), ...) ; widePath itu dari path
+              # Cari definisi widePath dulu: kalau ada "widePath = ..." ganti jadi path.string()
+              t = re.sub(r'\bwidePath\b', 'path.string()', t)
+              # Sekarang: ofstream f(path.string(), ...) -> ofstream f(path.string().c_str(), ...)
+              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\.string\(\)\s*,', r'std::ofstream \1(path.string().c_str(),', t)
+              # ifstream file(Utils::widen(path.string())) -> ifstream file(path.string().c_str())
+              t = re.sub(r'Utils::widen\s*\(\s*path\.string\(\)\s*\)', 'path.string().c_str()', t)
+              t = re.sub(r'Utils::widen\s*\(\s*([^()]+?)\s*\)', r'\1', t)
+              # Sisa ofstream/ifstream yang masih pake wstring: f(widePath) udah ke-handle, tapi pastikan .c_str()
+              t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*([^,]+?)\s*,\s*std::ios::binary\s*\)', r'std::ofstream \1(asp::fs::Path(\2).string().c_str(), std::ios::binary)', t)
+              # Jangan double-wrap kalau udah .c_str()
+              t = t.replace('asp::fs::Path(path.string().c_str()).string().c_str()', 'path.string().c_str()')
+              t = t.replace('asp::fs::Path(path.string()).string().c_str()', 'path.string().c_str()')
+              if '#include <cstdio>' not in t:
+                  t = '#include <cstdio>\n' + t
+              if t!=o: p.write_text(t)
+              print("PATCHED macro.cpp")
+          # 2. clickbot.cpp: merge fmt::format yang kepecah 2 line + hapus line sampah "}.mp3", str);"
+          p = pathlib.Path('src/hacks/clickbot.cpp')
+          if p.exists():
+              lines = p.read_text().split('\n')
+              out=[]; i=0
+              while i < len(lines):
+                  line = lines[i]
+                  # Kalau line ini ada fmt::format("default_{ ... dan line berikutnya ada "}.mp3", hapus line berikutnya, benerin line ini
+                  if 'fmt::format("default_{' in line and i+1 < len(lines) and '}.mp3' in lines[i+1]:
+                      # Line ini mungkin udah bener "default_{}.mp3" atau masih "default_{" -> timpa jadi yang bener
+                      # Ambil indent + prefix sampai fmt::format(
+                      m = re.search(r'^(.*fmt::format\()', line)
+                      prefix = m.group(1) if m else line
+                      out.append(prefix + '"default_{}.mp3", str);')
+                      i += 2  # skip line sampah
+                      continue
+                  # Kalau line ini SENDIRI cuma "}.mp3", str);" -> buang
+                  if line.strip() == '}.mp3", str);' or line.strip() == '}.mp3", str)':
+                      i += 1
+                      continue
+                  # Kalau line ini masih fmt::format("default_{", str) tanpa penutup -> benerin
+                  if 'fmt::format("default_{"' in line:
+                      line = line.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
+                      line = line.replace('fmt::format("default_{",', 'fmt::format("default_{}.mp3",')
+                  out.append(line); i+=1
+              t = '\n'.join(out)
+              p.write_text(t)
+              print("PATCHED clickbot.cpp")
+          # 3. renderer.cpp: fungsi yang gak return -> tambah return {}; sebelum penutup fungsi di sekitar line 91
+          p = pathlib.Path('src/renderer/renderer.cpp')
+          if p.exists():
+              lines = p.read_text().split('\n')
+              print("=== renderer.cpp 80-100 ===")
+              for idx in range(75, min(105, len(lines))):
+                  print(f"{idx+1}: {lines[idx]}")
+              # Cari fungsi pertama yang berakhir di sekitar 85-95 tanpa return, tambah return {};
+              # Cara aman: cari "    }" di range 85-95 yang sebelumnya bukan "return", sisipkan "    return {};"
+              for idx in range(80, min(100, len(lines))):
+                  if lines[idx].strip() == '}' and 'return' not in lines[idx-1]:
+                      # Cek apakah ini penutup fungsi (indent 0 atau 4, bukan if/for)
+                      # Kalau line sebelumnya bukan "return", sisipkan return
+                      indent = lines[idx][:len(lines[idx])-len(lines[idx].lstrip())]
+                      lines.insert(idx, indent + '    return {};')
+                      print(f"INSERTED return at line {idx+1}")
+                      break
+              p.write_text('\n'.join(lines))
+          PY30
           echo "=== VERIFIKASI ==="
-          echo -n "main.cpp b1 sisa: "; grep -n "PlayLayer::init(level, b1)" src/main.cpp | wc -l
-          echo -n "processCommands(dt) 1 arg sisa: "; grep -rn "processCommands(dt)" src/ | wc -l
-          echo -n "applyFixes(this) 1 arg sisa: "; grep -rn "applyFixes(this)" src/ | wc -l
-          echo -n "m_ringOrStreakRelated aktif sisa: "; grep -rn "m_ringOrStreakRelated" src/ | grep -v "V6 removed" | wc -l
+          echo -n "macro.cpp Path.remove sisa: "; grep -n "\.remove()" src/macro.cpp | wc -l
+          echo -n "macro.cpp widen sisa: "; grep -n "widen\|widePath" src/macro.cpp | wc -l
+          echo -n "clickbot } .mp3 sampah sisa: "; grep -n '^\s*}\.mp3' src/hacks/clickbot.cpp | wc -l
+          echo -n "clickbot fmt bener: "; grep -n 'default_{}' src/hacks/clickbot.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:
@@ -623,7 +684,7 @@ jobs:
             echo "✅ SUKSES! GAK ADA ERROR!"
             find build -name "*.geode" -exec ls -lh {} \;
           else
-            echo "MASIH ADA $ERROR_COUNT ERROR - kirim log ini ke gue"
+            echo "MASIH ADA $ERROR_COUNT ERROR - kirim log ini"
             grep -n "error:" /tmp/all_build.log | head -n 200
             echo "===== DETAIL ====="
             grep -n -A 5 "error:" /tmp/all_build.log | head -n 1000

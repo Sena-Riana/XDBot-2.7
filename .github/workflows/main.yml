@@ -175,8 +175,36 @@ jobs:
                   nl.append(line)
               t='\n'.join(nl)
               if t!=o: fp.write_text(t); print(f'PATCH24 fixed {fp}')
-          print('PATCH 24 done - fix BUILD #37!')
+          print('PATCH 24 done')
           PY5
+          python3 << 'PY6'
+          import pathlib, re
+          # PATCH 25 BARU: Fix BUILD #38 - asp::fs di renderer.cpp gak ada di ASP2
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              # exists / remove / rename -> std::filesystem
+              t=t.replace('asp::fs::exists','std::filesystem::exists')
+              t=t.replace('asp::fs::remove','std::filesystem::remove')
+              t=t.replace('asp::fs::rename','std::filesystem::rename')
+              t=re.sub(r'Utils::widen\(([^)]+)\)',r'\1',t)
+              # parent_path + filename di asp::fs::Path -> std::filesystem::path
+              # Baris 441 renderer.cpp: asp::fs::Path tempPath = asp::fs::Path(path).parent_path() / ("temp_" + asp::fs::Path(path).filename().string());
+              t=re.sub(r'asp::fs::Path\s+tempPath\s*=\s*asp::fs::Path\(path\)\.parent_path\(\)\s*/\s*\(\s*"temp_"\s*\+\s*asp::fs::Path\(path\)\.filename\(\)\.string\(\)\s*\);', 'auto tempPath = std::filesystem::path(path).parent_path() / ("temp_" + std::filesystem::path(path).filename().string());', t)
+              t=re.sub(r'asp::fs::Path\(path\)\.parent_path\(\)', 'std::filesystem::path(path).parent_path()', t)
+              t=re.sub(r'asp::fs::Path\(path\)\.filename\(\)\.string\(\)', 'std::filesystem::path(path).filename().string()', t)
+              # Sisa: asp::fs::Path(...) yang dipake buat filesystem ops -> std::filesystem::path(...)
+              # Jangan ubah yang dipake buat API Geode (misal asp::fs::Path di events.hpp / fungsi Geode) - cuma di renderer.cpp kita ubah parent/filename di atas
+              if t!=o: fp.write_text(t); print(f'PATCH25 fixed {fp}')
+          # Cek renderer.cpp
+          p=pathlib.Path('src/renderer/renderer.cpp')
+          if p.exists():
+              print('=== CEK renderer.cpp masih ada asp::fs::exists/remove/rename/parent_path? ===')
+              for i,l in enumerate(p.read_text().splitlines(),1):
+                  if 'asp::fs::exists' in l or 'asp::fs::remove' in l or 'asp::fs::rename' in l or 'parent_path()' in l and 'std::filesystem' not in l: print(f'{i}: {l.strip()}')
+              print('=== END CEK ===')
+          print('PATCH 25 done - fix BUILD #38!')
+          PY6
           ls -la
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main

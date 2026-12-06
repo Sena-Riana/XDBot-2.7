@@ -559,12 +559,64 @@ jobs:
                   print(f'PATCH21 shim prepended to {fp}')
           print('PATCH 21 done')
           PYEOF17
-          echo "=== PATCH 22 BARU: Siapin build -k 0, jangan berhenti di error pertama ==="
+          echo "=== PATCH 22: Siapin build -k 0 ==="
           python3 << 'PYEOF18'
           import pathlib
           pathlib.Path('/tmp/build_k0.txt').write_text('-k 0 = jalan terus sampe akhir, kumpulin semua error')
-          print('PATCH 22 done: build akan pake -k 0')
+          print('PATCH 22 done')
           PYEOF18
+          echo "=== PATCH 23 BARU: Fix render_settings_layer.cpp - getInputNode + m_placeholderLabel + return true di void setup ==="
+          python3 << 'PYEOF19'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              orig = t
+              # 1. getInputNode() UDAH GAK ADA di Geode 6.1 - TextInput sendiri yang punya setDelegate / setAllowedChars
+              # extensionInput->getInputNode()->setDelegate(this) -> extensionInput->setDelegate(this)
+              t = t.replace('->getInputNode()->', '->')
+              t = t.replace('.getInputNode()->', '.')
+              # Sisa: X->getInputNode() tanpa -> sesudahnya (kalo ada) -> X
+              t = re.sub(r'->getInputNode\(\)', '', t)
+              t = re.sub(r'\.getInputNode\(\)', '', t)
+              # 2. m_placeholderLabel UDAH GAK ADA - hapus SEMUA baris yang nyentuh m_placeholderLabel
+              # Contoh: argsInput->m_placeholderLabel->setOpacity(100); -> HAPUS BARIS
+              # Contoh: extensionInput->m_placeholderLabel->setOpacity(100); -> HAPUS BARIS
+              lines = t.split('\n')
+              new_lines = []
+              for line in lines:
+                  if 'm_placeholderLabel' in line:
+                      print(f'PATCH23 hapus m_placeholderLabel di {fp}: {line.strip()}')
+                      continue
+                  new_lines.append(line)
+              t = '\n'.join(new_lines)
+              # 3. void setup() gak boleh return true - hapus return true di file render_settings_layer
+              if 'render_settings_layer' in fp.name:
+                  # Hapus semua 'return true;' yang ada di dalam void setup()
+                  # Cara aman: hapus semua return true; di file ini, karena setup() nya void
+                  # Cek dulu: kalo file ini punya bool function lain yang butuh return true, jangan hapus semua!
+                  # Di render_settings_layer, setup() nya void, jadi return true di line 517 itu yang salah
+                  t = t.replace('    return true;\n}', '\n}')
+                  t = re.sub(r'^[ \t]*return true;\s*\n(?=[ \t]*\})', '', t, flags=re.MULTILINE)
+              if t != orig:
+                  fp.write_text(t)
+                  print(f'PATCH23 fixed {fp}')
+          # Print hasil render_settings_layer biar keliatan
+          p = pathlib.Path('src/ui/render_settings_layer.cpp')
+          if p.exists():
+              t = p.read_text()
+              print('=== CEK render_settings_layer.cpp - masih ada getInputNode / m_placeholderLabel / return true di setup? ===')
+              for i, l in enumerate(t.splitlines(), 1):
+                  if 'getInputNode' in l or 'm_placeholderLabel' in l:
+                      print(f'{i}: {l}')
+              print('=== CEK setup() ===')
+              for i, l in enumerate(t.splitlines(), 1):
+                  if 'void setup' in l or 'return true' in l:
+                      print(f'{i}: {l}')
+              print('=== END CEK ===')
+          print('PATCH 23 done')
+          PYEOF19
           ls -la
 
       - name: Build Android32

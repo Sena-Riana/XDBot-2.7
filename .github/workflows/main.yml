@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V21 - Full Geode 5 ke 6.1 + Fix BUILD #60
+      - name: Unzip + Auto Patch V22 - Full Geode 5 ke 6.1 + Fix BUILD #61
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -225,7 +225,7 @@ jobs:
                   idx = t.find('ClickSetting')
                   print(t[max(0,idx-500):idx+1500])
           PY11
-          echo "=== PATCH 12 FIX BUILD #60: Hapus override DOANG, argumen setup JANGAN DIBUANG! ==="
+          echo "=== PATCH 12 FIX: Hapus override DOANG, argumen setup JANGAN DIBUANG! ==="
           python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -235,7 +235,6 @@ jobs:
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
               t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
-              # FIX: setup(args) override -> setup(args) , KEEP ARGS! Jangan jadi setup()!
               t = re.sub(r'\b(void|bool)\s+setup\s*\(([^)]*)\)\s*override', r'\1 setup(\2)', t)
               t = re.sub(r'::setup\s*\(([^)]*)\)\s*override', r'::setup(\1)', t)
               t = re.sub(r'(setup\s*\([^)]*\)\s*)override', r'\1', t)
@@ -336,7 +335,7 @@ jobs:
               t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(std::string', r'geode::listenForSettingChanges<std::string>("\1", +[](std::string', t)
               if t!=o: fp.write_text(t)
           PY19
-          echo "=== PATCH 20 FIX: GLOBAL getNormalImage + TextInput setDelegate + Path optional + CCLayer onClose + asp::fs::remove ==="
+          echo "=== PATCH 20 FIX: GLOBAL getNormalImage + TextInput setDelegate + CCLayer onClose ==="
           python3 << 'PY20'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -352,45 +351,77 @@ jobs:
                   out.append(line)
               t = '\n'.join(out)
               t = re.sub(r'\.filename\(\)\.string\(\)', r'.filename()->string()', t)
-              # FIX V20: extension().value_or("") -> std::string(...) biar bisa di-assign ke std::string!
-              t = re.sub(r'\.extension\(\)\.string\(\)', r'std::string(\.extension\(\)\.value_or\(""\)\)', t)
-              # Yang udah jadi value_or("") di V20, bungkus std::string juga kalo di-assign ke std::string!
-              t = t.replace('path.extension().value_or("")', 'std::string(path.extension().value_or(""))')
-              t = t.replace('.extension().value_or("")', 'std::string(.extension().value_or(""))')
-              # Benerin yang ke-double bungkus
-              t = t.replace('std::string(std::string(', 'std::string(')
+              # JANGAN pake regex aneh buat extension! Nanti PATCH 22 yang timpa line-nya langsung!
               if fp.name == 'load_macro_layer.cpp':
                   t = t.replace('loadLayer->onClose(nullptr)', 'loadLayer->removeFromParent()')
               t = re.sub(r'asp::fs::remove\s*\(\s*([^,]+?)\s*,\s*[^)]+?\)', r'asp::fs::Path(\1).remove()', t)
               t = re.sub(r'asp::fs::remove\s*\(\s*([^)]+?)\s*\)', r'asp::fs::Path(\1).remove()', t)
               if t!=o: fp.write_text(t)
           PY20
-          echo "=== PATCH 21 FIX BUILD #60: widen + extension string + Path.remove -> std::remove + setup args ==="
+          echo "=== PATCH 21 FIX BUILD #61: widen CUMA buat ofstream/ifstream, SKIP utils.*! + extension timpa line langsung! + remove pake .string().c_str()! ==="
           python3 << 'PY21'
+          import pathlib
+          # 1. widen: SKIP utils.hpp/cpp TOTAL! Cuma ganti di load_macro_layer.cpp yang ada ofstream/ifstream!
+          p = pathlib.Path('src/ui/load_macro_layer.cpp')
+          if p.exists():
+              lines = p.read_text().split('\n')
+              out=[]
+              for line in lines:
+                  if ('std::ofstream' in line or 'std::ifstream' in line) and 'Utils::widen(' in line:
+                      # ofstream f2(Utils::widen(pathString), ...) -> ofstream f2(pathString, ...)
+                      # Cari isi dalam widen(...): ambil yang di dalam kurung paling dalam
+                      import re
+                      line = re.sub(r'Utils::widen\s*\(\s*([^()]+)\s*\)', r'\1', line)
+                  # 2. extension: TIMPA LINE subText LANGSUNG, gak pake regex aneh!
+                  if 'std::string subText' in line and 'autosave' in line and 'extension' in line:
+                      indent = line[:len(line)-len(line.lstrip())]
+                      line = indent + 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""));'
+                  out.append(line)
+              t = '\n'.join(out)
+              # 3. remove: Path.remove() -> std::remove(path.string().c_str()) , JANGAN std::remove(path)!
+              t = t.replace('asp::fs::Path(path).remove()', 'std::remove(path.string().c_str())')
+              t = t.replace('asp::fs::Path(path).remove();', 'std::remove(path.string().c_str());')
+              if '#include <cstdio>' not in t:
+                  t = '#include <cstdio>\n' + t
+              p.write_text(t)
+          # 4. File lain yang ada Path.remove() -> std::remove(...string().c_str())
+          import re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              if fp.name == 'load_macro_layer.cpp': continue
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              t = re.sub(r'asp::fs::Path\s*\(\s*([^()]+?)\s*\)\.remove\(\)', r'std::remove(\1.string().c_str())', t)
+              if t!=o:
+                  if '#include <cstdio>' not in t:
+                      t = '#include <cstdio>\n' + t
+                  fp.write_text(t)
+          PY21
+          echo "=== PATCH 22 FIX BUILD #61: Benerin sisa extension + remove di semua file, JANGAN sentuh utils! ==="
+          python3 << 'PY22'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
+              if fp.name in ('utils.hpp', 'utils.cpp'): continue
               t = fp.read_text(errors='ignore'); o=t
-              # 1. Utils::widen(x) -> x (Android ofstream/ifstream gak bisa wstring!)
-              t = re.sub(r'Utils::widen\s*\(\s*(.+?)\s*\)', r'\1', t)
-              t = re.sub(r'widen\s*\(\s*(.+?)\s*\)', r'\1', t)
-              # 2. extension value_or -> std::string(...) yang bener (benerin hasil PATCH 20 yang ke-double)
-              t = t.replace('std::string(.extension().value_or(""))', 'std::string(path.extension().value_or(""))')
-              t = re.sub(r'std::string\s*\(\s*path\.extension\(\)\.value_or\(""\)\s*\)', 'std::string(path.extension().value_or(""))', t)
-              # 3. Path.remove() -> std::remove() dari <cstdio>! asp gak punya remove!
-              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(\1)', t)
-              t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\s*\(\s*\)', r'std::remove(\1)', t)
-              # Tambahin #include <cstdio> kalo ada std::remove tapi belum ada include-nya
-              if 'std::remove(' in t and '#include <cstdio>' not in t and '#include <stdio.h>' not in t:
-                  t = '#include <cstdio>\n' + t
-              # 4. Benerin subText yang masih string_view: autosave ? "Auto Save" : std::string(...)
-              t = re.sub(r'std::string\s+subText\s*=\s*autosave\s*\?\s*"Auto Save"\s*:\s*path\.extension\(\)\.value_or\(""\)', 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""))', t)
+              # Kalo masih ada line subText yang ancur (pathstd::string dll), timpa lagi!
+              lines = t.split('\n'); out=[]
+              for line in lines:
+                  if 'std::string subText' in line and 'autosave' in line:
+                      indent = line[:len(line)-len(line.lstrip())]
+                      out.append(indent + 'std::string subText = autosave ? "Auto Save" : std::string(path.extension().value_or(""));')
+                  else:
+                      out.append(line)
+              t = '\n'.join(out)
+              # Kalo masih ada std::remove(path) tanpa .string().c_str(), benerin!
+              t = t.replace('std::remove(path);', 'std::remove(path.string().c_str());')
+              t = t.replace('std::remove(path)', 'std::remove(path.string().c_str())')
               if t!=o: fp.write_text(t)
-          PY21
+          PY22
           echo "=== VERIFIKASI ==="
-          echo -n "widen sisa (harus 0): "; grep -rn "Utils::widen" src/ | wc -l
-          echo -n "Path.remove sisa (harus 0): "; grep -rn "\.remove()" src/ | wc -l
-          echo -n "setup() kosong di load_macro_layer (harus 0): "; grep -n "LoadMacroLayer::setup()" src/ui/load_macro_layer.cpp | wc -l
+          echo -n "utils.hpp ancur? (harus 0): "; grep -n "wstring const char" src/utils/utils.hpp | wc -l
+          echo -n "pathstd::string ancur? (harus 0): "; grep -rn "pathstd::string" src/ | wc -l
+          echo -n "std::remove(path) mentah (harus 0): "; grep -rn "std::remove(path)" src/ | wc -l
+          echo -n "subText bener: "; grep -n "std::string subText" src/ui/load_macro_layer.cpp
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

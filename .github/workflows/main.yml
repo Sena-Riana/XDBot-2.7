@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V30 - Full Geode 5 ke 6.1 + Fix BUILD #69
+      - name: Unzip + Auto Patch V31 - Full Geode 5 ke 6.1 + Fix BUILD #70
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -110,11 +110,9 @@ jobs:
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX: exists -> Path.exists() - HAPUS fmt::format PATCH YANG RUSAK! ==="
+          echo "=== PATCH 6 FIX: exists -> Path.exists() - HAPUS fmt PATCH YANG RUSAK! ==="
           python3 << 'PY6FIX'
           import pathlib, re
-          # JANGAN lagi sentuh fmt::format("default_{...") di sini! Itu yang bikin clickbot.cpp ancur di #69!
-          # PATCH 6 yang lama dihapus total. Yang ini cuma exists -> Path.exists().
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
@@ -573,50 +571,36 @@ jobs:
           echo "=== PATCH 30 FIX BUILD #69: macro.cpp remove/widen + clickbot fmt merge + renderer return ==="
           python3 << 'PY30'
           import pathlib, re
-          # 1. macro.cpp: Path(...).remove() -> std::remove(...), widen/widePath -> string().c_str()
           p = pathlib.Path('src/macro.cpp')
           if p.exists():
               t = p.read_text(); o=t
-              # Path(path.string() + ".gdr").remove() -> std::remove((path.string() + ".gdr").c_str())
               t = re.sub(r'asp::fs::Path\s*\(\s*(.+?)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
-              # ofstream f(widePath, ...) -> ofstream f(path.string().c_str(), ...) ; widePath itu dari path
-              # Cari definisi widePath dulu: kalau ada "widePath = ..." ganti jadi path.string()
               t = re.sub(r'\bwidePath\b', 'path.string()', t)
-              # Sekarang: ofstream f(path.string(), ...) -> ofstream f(path.string().c_str(), ...)
               t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\.string\(\)\s*,', r'std::ofstream \1(path.string().c_str(),', t)
-              # ifstream file(Utils::widen(path.string())) -> ifstream file(path.string().c_str())
               t = re.sub(r'Utils::widen\s*\(\s*path\.string\(\)\s*\)', 'path.string().c_str()', t)
               t = re.sub(r'Utils::widen\s*\(\s*([^()]+?)\s*\)', r'\1', t)
-              # Sisa ofstream/ifstream yang masih pake wstring: f(widePath) udah ke-handle, tapi pastikan .c_str()
               t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*([^,]+?)\s*,\s*std::ios::binary\s*\)', r'std::ofstream \1(asp::fs::Path(\2).string().c_str(), std::ios::binary)', t)
-              # Jangan double-wrap kalau udah .c_str()
               t = t.replace('asp::fs::Path(path.string().c_str()).string().c_str()', 'path.string().c_str()')
               t = t.replace('asp::fs::Path(path.string()).string().c_str()', 'path.string().c_str()')
               if '#include <cstdio>' not in t:
                   t = '#include <cstdio>\n' + t
               if t!=o: p.write_text(t)
               print("PATCHED macro.cpp")
-          # 2. clickbot.cpp: merge fmt::format yang kepecah 2 line + hapus line sampah "}.mp3", str);"
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               lines = p.read_text().split('\n')
               out=[]; i=0
               while i < len(lines):
                   line = lines[i]
-                  # Kalau line ini ada fmt::format("default_{ ... dan line berikutnya ada "}.mp3", hapus line berikutnya, benerin line ini
                   if 'fmt::format("default_{' in line and i+1 < len(lines) and '}.mp3' in lines[i+1]:
-                      # Line ini mungkin udah bener "default_{}.mp3" atau masih "default_{" -> timpa jadi yang bener
-                      # Ambil indent + prefix sampai fmt::format(
                       m = re.search(r'^(.*fmt::format\()', line)
                       prefix = m.group(1) if m else line
                       out.append(prefix + '"default_{}.mp3", str);')
-                      i += 2  # skip line sampah
+                      i += 2
                       continue
-                  # Kalau line ini SENDIRI cuma "}.mp3", str);" -> buang
                   if line.strip() == '}.mp3", str);' or line.strip() == '}.mp3", str)':
                       i += 1
                       continue
-                  # Kalau line ini masih fmt::format("default_{", str) tanpa penutup -> benerin
                   if 'fmt::format("default_{"' in line:
                       line = line.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
                       line = line.replace('fmt::format("default_{",', 'fmt::format("default_{}.mp3",')
@@ -624,30 +608,88 @@ jobs:
               t = '\n'.join(out)
               p.write_text(t)
               print("PATCHED clickbot.cpp")
-          # 3. renderer.cpp: fungsi yang gak return -> tambah return {}; sebelum penutup fungsi di sekitar line 91
           p = pathlib.Path('src/renderer/renderer.cpp')
           if p.exists():
               lines = p.read_text().split('\n')
               print("=== renderer.cpp 80-100 ===")
               for idx in range(75, min(105, len(lines))):
                   print(f"{idx+1}: {lines[idx]}")
-              # Cari fungsi pertama yang berakhir di sekitar 85-95 tanpa return, tambah return {};
-              # Cara aman: cari "    }" di range 85-95 yang sebelumnya bukan "return", sisipkan "    return {};"
               for idx in range(80, min(100, len(lines))):
                   if lines[idx].strip() == '}' and 'return' not in lines[idx-1]:
-                      # Cek apakah ini penutup fungsi (indent 0 atau 4, bukan if/for)
-                      # Kalau line sebelumnya bukan "return", sisipkan return
                       indent = lines[idx][:len(lines[idx])-len(lines[idx].lstrip())]
                       lines.insert(idx, indent + '    return {};')
                       print(f"INSERTED return at line {idx+1}")
                       break
               p.write_text('\n'.join(lines))
           PY30
+          echo "=== PATCH 31 FIX BUILD #70: macro.cpp path itu string, bukan Path! + renderer return yang bener! ==="
+          python3 << 'PY31'
+          import pathlib, re
+          # 1. macro.cpp: path di sini itu std::string! Jadi path.string() -> path!
+          p = pathlib.Path('src/macro.cpp')
+          if p.exists():
+              lines = p.read_text().split('\n')
+              out=[]
+              for line in lines:
+                  # std::wstring path.string() = path; -> HAPUS, ini sisa widePath yang rusak!
+                  if 'std::wstring' in line and 'path.string()' in line:
+                      continue
+                  # if (path.string() == L"Widen Error") -> if (false), udah gak pake widen!
+                  if 'Widen Error' in line:
+                      indent = line[:len(line)-len(line.lstrip())]
+                      out.append(indent + 'if (false) {')
+                      continue
+                  # path.string() -> path, di file ini doang! Karena path-nya std::string!
+                  line = line.replace('path.string()', 'path')
+                  out.append(line)
+              t = '\n'.join(out)
+              t = t.replace('asp::fs::Path(path).string().c_str()', 'path.c_str()')
+              t = t.replace('std::remove(asp::fs::Path(path + ".gdr").string().c_str())', 'std::remove((path + ".gdr").c_str())')
+              t = t.replace('asp::fs::Path(path + ".gdr")', '(path + ".gdr")')
+              # Bersihin sisa: ofstream f(path.c_str()) udah bener, jangan di-double lagi
+              # Kalau masih ada "std::wstring path = path" yang aneh, hapus
+              t = re.sub(r'std::wstring\s+path\s*=\s*path\s*;', '', t)
+              p.write_text(t)
+              print("PATCHED macro.cpp V31")
+          # 2. renderer.cpp: cari fungsi yang berakhir di sekitar line 91, hitung kurungnya!
+          p = pathlib.Path('src/renderer/renderer.cpp')
+          if p.exists():
+              lines = p.read_text().split('\n')
+              print("=== renderer 60-95 V31 ===")
+              for idx in range(55, min(100, len(lines))):
+                  print(f"{idx+1}: {lines[idx]}")
+              # Hapus return {}; yang salah tempat dari PATCH 30 kalau ada yang nyangkut di dalam if (biar gak double)
+              # Cari fungsi pertama yang depth-nya balik 0 di sekitar 85-95
+              depth = 0
+              func_start = -1
+              func_end = -1
+              for idx, line in enumerate(lines):
+                  if func_start == -1 and idx < 95 and '(' in line and '{' in line and ('::' in line or 'bool ' in line or 'int ' in line or 'std::' in line or 'void ' in line or 'auto ' in line):
+                      stripped = line.strip()
+                      if not stripped.startswith('if ') and not stripped.startswith('for ') and not stripped.startswith('while ') and not stripped.startswith('switch') and not stripped.startswith('return'):
+                          func_start = idx
+                          depth = 0
+                  if func_start != -1:
+                      depth += line.count('{') - line.count('}')
+                      if depth == 0 and idx > func_start:
+                          func_end = idx
+                          break
+              print(f"func_start={func_start+1} func_end={func_end+1}")
+              if func_end != -1:
+                  before = '\n'.join(lines[max(0,func_end-3):func_end])
+                  if 'return' not in before:
+                      indent = lines[func_end][:len(lines[func_end])-len(lines[func_end].lstrip())]
+                      lines.insert(func_end, indent + '    return {};')
+                      print(f"INSERTED return before func end line {func_end+1}")
+                      p.write_text('\n'.join(lines))
+                  else:
+                      print("SUDAH ADA RETURN, SKIP")
+          PY31
           echo "=== VERIFIKASI ==="
-          echo -n "macro.cpp Path.remove sisa: "; grep -n "\.remove()" src/macro.cpp | wc -l
-          echo -n "macro.cpp widen sisa: "; grep -n "widen\|widePath" src/macro.cpp | wc -l
+          echo -n "macro.cpp path.string() sisa (harus 0): "; grep -n "path\.string()" src/macro.cpp | wc -l
+          echo -n "macro.cpp wstring sisa: "; grep -n "wstring" src/macro.cpp | wc -l
+          echo -n "macro.cpp Widen Error sisa: "; grep -n "Widen Error" src/macro.cpp | wc -l
           echo -n "clickbot } .mp3 sampah sisa: "; grep -n '^\s*}\.mp3' src/hacks/clickbot.cpp | wc -l
-          echo -n "clickbot fmt bener: "; grep -n 'default_{}' src/hacks/clickbot.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

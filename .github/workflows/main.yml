@@ -1,631 +1,191 @@
 name: Build xdBot 32-bit
-
 on:
   workflow_dispatch:
-
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Unzip + Auto Patch Buat HP
         run: |
           ls -la
           unzip -o src.zip
           ls -la src/
-          echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
-          echo "=== PATCH 2 V3: Fix HEX di json.hpp ==="
-          python3 << 'PYEOF_HEX'
+          python3 << 'PY1'
           import pathlib, re
           p = pathlib.Path('src/gdr/json.hpp')
           if p.exists():
-              t = p.read_text()
-              orig = t
-              t = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x' + m.group(1) + ',', t)
-              if t != orig:
-                  p.write_text(t)
-                  print('json.hpp HEX fixed V3')
-          PYEOF_HEX
-          echo "=== PATCH 3: Timpa events.hpp ==="
-          python3 << 'PYEOF'
-          import pathlib
+              t = p.read_text(); t2 = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x'+m.group(1)+',', t)
+              if t!=t2: p.write_text(t2)
           p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
-          content = r'''#pragma once
+          p.write_text(r'''#pragma once
           #include "render_settings.hpp"
           #include <functional>
           #include <vector>
           #include <string>
           #include <cstdint>
-          namespace ffmpeg::events {
-          namespace impl {
+          namespace ffmpeg::events { namespace impl {
           #define DEFAULT_RESULT_ERROR geode::Err("Event was not handled")
-          template <typename T>
-          struct SimpleEvent {
-              void post() { for (auto& h : handlers()) h(static_cast<T*>(this)); }
-              static void listen(std::function<void(T*)> h) { handlers().push_back(std::move(h)); }
-              static std::vector<std::function<void(T*)>>& handlers() { static std::vector<std::function<void(T*)>> v; return v; }
-          };
-          class CreateRecorderEvent : public SimpleEvent<CreateRecorderEvent> {
-          public: CreateRecorderEvent() { m_ptr = nullptr; } void setPtr(void* ptr) { m_ptr = ptr; } void* getPtr() const { return m_ptr; }
-          private: void* m_ptr; };
-          class DeleteRecorderEvent : public SimpleEvent<DeleteRecorderEvent> {
-          public: DeleteRecorderEvent(void* ptr) { m_ptr = ptr; } void* getPtr() const { return m_ptr; }
-          private: void* m_ptr; };
-          class InitRecorderEvent : public SimpleEvent<InitRecorderEvent> {
-          public: InitRecorderEvent(void* ptr, const RenderSettings* settings) { m_ptr = ptr; m_renderSettings = settings; } void setResult(geode::Result<>&& result) { m_result = std::move(result); } geode::Result<> getResult() { return m_result; } void* getPtr() const { return m_ptr; } const RenderSettings& getRenderSettings() const { return *m_renderSettings; }
-          private: const RenderSettings* m_renderSettings; void* m_ptr; geode::Result<> m_result = DEFAULT_RESULT_ERROR; };
-          class StopRecorderEvent : public SimpleEvent<StopRecorderEvent> {
-          public: StopRecorderEvent(void* ptr) { m_ptr = ptr; } void* getPtr() const { return m_ptr; }
-          private: void* m_ptr; };
+          template <typename T> struct SimpleEvent { void post(){ for(auto& h: handlers()) h(static_cast<T*>(this)); } static void listen(std::function<void(T*)> h){ handlers().push_back(std::move(h)); } static std::vector<std::function<void(T*)>>& handlers(){ static std::vector<std::function<void(T*)>> v; return v; } };
+          class CreateRecorderEvent : public SimpleEvent<CreateRecorderEvent> { public: CreateRecorderEvent(){m_ptr=nullptr;} void setPtr(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
+          class DeleteRecorderEvent : public SimpleEvent<DeleteRecorderEvent> { public: DeleteRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
+          class InitRecorderEvent : public SimpleEvent<InitRecorderEvent> { public: InitRecorderEvent(void* ptr,const RenderSettings* s){m_ptr=ptr;m_renderSettings=s;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} void* getPtr() const {return m_ptr;} const RenderSettings& getRenderSettings() const {return *m_renderSettings;} private: const RenderSettings* m_renderSettings; void* m_ptr; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
+          class StopRecorderEvent : public SimpleEvent<StopRecorderEvent> { public: StopRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
           struct Dummy {};
-          class GetWriteFrameFunctionEvent : public SimpleEvent<GetWriteFrameFunctionEvent> {
-          public: using writeFrame_t = geode::Result<>(Dummy::*)(std::vector<uint8_t> const&); GetWriteFrameFunctionEvent() = default; void setFunction(writeFrame_t function) { m_function = function; } writeFrame_t getFunction() const { return m_function; }
-          private: writeFrame_t m_function; };
-          class CodecRecorderEvent : public SimpleEvent<CodecRecorderEvent> {
-          public: CodecRecorderEvent() = default; void setCodecs(std::vector<std::string>&& codecs) { m_codecs = std::move(codecs); } const std::vector<std::string>& getCodecs() const { return m_codecs; }
-          private: std::vector<std::string> m_codecs; };
-          class MixVideoAudioEvent : public SimpleEvent<MixVideoAudioEvent> {
-          public: MixVideoAudioEvent(const asp::fs::Path& videoFile, const asp::fs::Path& audioFile, const asp::fs::Path& outputMp4File) { m_videoFile = &videoFile; m_audioFile = &audioFile; m_outputMp4File = &outputMp4File; } void setResult(geode::Result<>&& result) { m_result = std::move(result); } geode::Result<> getResult() { return m_result; } asp::fs::Path const& getVideoFile() const { return *m_videoFile; } asp::fs::Path const& getAudioFile() const { return *m_audioFile; } asp::fs::Path const& getOutputMp4File() const { return *m_outputMp4File; }
-          private: const asp::fs::Path* m_videoFile; const asp::fs::Path* m_audioFile; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result = DEFAULT_RESULT_ERROR; };
-          class MixVideoRawEvent : public SimpleEvent<MixVideoRawEvent> {
-          public: MixVideoRawEvent(const asp::fs::Path& videoFile, const std::vector<float>& raw, const asp::fs::Path& outputMp4File) { m_videoFile = &videoFile; m_raw = &raw; m_outputMp4File = &outputMp4File; } void setResult(const geode::Result<>& result) { m_result = geode::Result(result); } geode::Result<> getResult() { return m_result; } asp::fs::Path const& getVideoFile() const { return *m_videoFile; } std::vector<float> const& getRaw() const { return *m_raw; } asp::fs::Path const& getOutputMp4File() const { return *m_outputMp4File; }
-          private: const asp::fs::Path* m_videoFile; const std::vector<float>* m_raw; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result = DEFAULT_RESULT_ERROR; };
+          class GetWriteFrameFunctionEvent : public SimpleEvent<GetWriteFrameFunctionEvent> { public: using writeFrame_t=geode::Result<>(Dummy::*)(std::vector<uint8_t> const&); void setFunction(writeFrame_t f){m_function=f;} writeFrame_t getFunction() const {return m_function;} private: writeFrame_t m_function; };
+          class CodecRecorderEvent : public SimpleEvent<CodecRecorderEvent> { public: void setCodecs(std::vector<std::string>&& c){m_codecs=std::move(c);} const std::vector<std::string>& getCodecs() const {return m_codecs;} private: std::vector<std::string> m_codecs; };
+          class MixVideoAudioEvent : public SimpleEvent<MixVideoAudioEvent> { public: MixVideoAudioEvent(const asp::fs::Path& v,const asp::fs::Path& a,const asp::fs::Path& o){m_videoFile=&v;m_audioFile=&a;m_outputMp4File=&o;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} asp::fs::Path const& getAudioFile() const {return *m_audioFile;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const asp::fs::Path* m_audioFile; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
+          class MixVideoRawEvent : public SimpleEvent<MixVideoRawEvent> { public: MixVideoRawEvent(const asp::fs::Path& v,const std::vector<float>& r,const asp::fs::Path& o){m_videoFile=&v;m_raw=&r;m_outputMp4File=&o;} void setResult(const geode::Result<>& r){m_result=geode::Result(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} std::vector<float> const& getRaw() const {return *m_raw;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const std::vector<float>* m_raw; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
           #undef DEFAULT_RESULT_ERROR
           }
-          class Recorder {
-          public: Recorder() { impl::CreateRecorderEvent createEvent; createEvent.post(); m_ptr = static_cast<impl::Dummy*>(createEvent.getPtr()); } ~Recorder() { impl::DeleteRecorderEvent deleteEvent(m_ptr); deleteEvent.post(); } bool isValid() const { return m_ptr != nullptr; } geode::Result<> init(RenderSettings const& settings) { impl::InitRecorderEvent initEvent(m_ptr, &settings); initEvent.post(); return initEvent.getResult(); } void stop() { impl::StopRecorderEvent(m_ptr).post(); } geode::Result<> writeFrame(const std::vector<uint8_t>& frameData) { static auto writeFrame = []{ impl::GetWriteFrameFunctionEvent event; event.post(); return event.getFunction(); }(); if (!writeFrame) return geode::Err("Failed to call writeFrame function."); return std::invoke(writeFrame, m_ptr, frameData); } static std::vector<std::string> getAvailableCodecs() { impl::CodecRecorderEvent codecEvent; codecEvent.post(); return codecEvent.getCodecs(); }
-          private: impl::Dummy* m_ptr = nullptr; };
-          class AudioMixer {
-          public: AudioMixer() = delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& videoFile, asp::fs::Path const& audioFile, asp::fs::Path const& outputMp4File) { impl::MixVideoAudioEvent mixEvent(videoFile, audioFile, outputMp4File); mixEvent.post(); return mixEvent.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& videoFile, const std::vector<float>& raw, asp::fs::Path const& outputMp4File) { impl::MixVideoRawEvent mixEvent(videoFile, raw, outputMp4File); mixEvent.post(); return mixEvent.getResult(); } };
+          class Recorder { public: Recorder(){ impl::CreateRecorderEvent e; e.post(); m_ptr=static_cast<impl::Dummy*>(e.getPtr()); } ~Recorder(){ impl::DeleteRecorderEvent e(m_ptr); e.post(); } bool isValid() const {return m_ptr!=nullptr;} geode::Result<> init(RenderSettings const& s){ impl::InitRecorderEvent e(m_ptr,&s); e.post(); return e.getResult(); } void stop(){ impl::StopRecorderEvent(m_ptr).post(); } geode::Result<> writeFrame(const std::vector<uint8_t>& f){ static auto wf=[] { impl::GetWriteFrameFunctionEvent e; e.post(); return e.getFunction(); }(); if(!wf) return geode::Err("Failed"); return std::invoke(wf,m_ptr,f); } static std::vector<std::string> getAvailableCodecs(){ impl::CodecRecorderEvent e; e.post(); return e.getCodecs(); } private: impl::Dummy* m_ptr=nullptr; };
+          class AudioMixer { public: AudioMixer()=delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& v,asp::fs::Path const& a,asp::fs::Path const& o){ impl::MixVideoAudioEvent e(v,a,o); e.post(); return e.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& v,const std::vector<float>& r,asp::fs::Path const& o){ impl::MixVideoRawEvent e(v,r,o); e.post(); return e.getResult(); } };
           }
-          '''
-          p.write_text(content)
-          print('events.hpp replaced')
-          PYEOF
-          echo "=== PATCH 4: Popup<> -> Popup ==="
-          find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
-          echo "=== PATCH 5: Fix layout_mode.cpp ==="
-          python3 << 'PYEOF2'
-          import pathlib, re
-          for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in p.name:
-                  continue
-              t = p.read_text(errors='ignore')
-              t2 = t.replace('gd::string', 'std::string').replace('gd::vector', 'std::vector').replace('gd::unordered_map', 'std::unordered_map').replace('gd::map', 'std::map').replace('gd::unordered_set', 'std::unordered_set')
-              if t != t2:
-                  p.write_text(t2)
-          p = pathlib.Path('src/hacks/layout_mode.cpp')
+          ''')
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              t=t.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
+              t=t.replace('gd::string','std::string').replace('gd::vector','std::vector').replace('gd::unordered_map','std::unordered_map').replace('gd::map','std::map').replace('gd::unordered_set','std::unordered_set')
+              t=re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)',r'->setScale(\1)',t)
+              t=re.sub(r'^[ \t]*\w+->updateLabel\s*\(\s*\)\s*;\s*\n','',t,flags=re.MULTILINE)
+              t=re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)',r'.setScale(\1)',t)
+              t=t.replace('bool setup() override;','void setup() override;')
+              t=re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)',r'void \1::setup()',t)
+              t=re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override',r'\1 setup()',t)
+              t=re.sub(r'\bbool\s+setup\s*\(\s*\)\s*\{','void setup() {',t)
+              t=re.sub(r'\bbool\s+(\w+)::setup\s*\(\s*\)\s*\{',r'void \1::setup() {',t)
+              t=re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)',r'->init(\1, \2)',t)
+              t=re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)',r'.init(\1, \2)',t)
+              t=t.replace(', public TextInputDelegate','').replace(', TextInputDelegate','')
+              t=re.sub(r'^[ \t]*lbl;\s*\n','',t,flags=re.MULTILINE)
+              t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
+              t=re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*;','void setup();',t)
+              t=re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*;','void setup();',t)
+              t=re.sub(r'\bvoid\s+setup\s*\([^)]+\)','void setup()',t)
+              t=re.sub(r'::setup\s*\([^)]+\)','::setup()',t)
+              t=t.replace('return True;','return true;').replace('return TRUE;','return true;')
+              if 'record_layer' in fp.name: t=re.sub(r'textChanged\s*\([^)]*\)','textChanged(CCTextInputNode* p0)',t)
+              if fp.name in ('save_macro_layer.hpp','macro_info_layer.hpp'): t=t.replace('return true;','')
+              if 'void setup()' in t and 'bool setup' not in t: t=re.sub(r'^[ \t]*return true;\s*\n','',t,flags=re.MULTILINE)
+              if t!=o: fp.write_text(t)
+          p=pathlib.Path('src/hacks/layout_mode.cpp')
           if p.exists():
-              t = p.read_text()
-              t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s+b1\s*,\s*bool\s+b2\s*\)', 'bool init(GJGameLevel * level, bool b1)', t)
-              t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              p.write_text(t)
-              print('layout_mode.cpp fixed')
-          print('PATCH 5 done')
-          PYEOF2
-          echo "=== PATCH 6 V3: Balikin ke matjson::Value ==="
-          python3 << 'PYEOF3'
-          import pathlib, re
-          p = pathlib.Path('src/hacks/clickbot.cpp')
+              t=p.read_text(); t=re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s*b1\s*,\s*bool\s*b2\s*\)','bool init(GJGameLevel * level, bool b1)',t); t=re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)',r'PlayLayer::init(\1, \2)',t); p.write_text(t)
+          p=pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
-              t = p.read_text()
-              t = t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);', 'matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
-              t = t.replace('ClickSetting settings = Global::get().mod->getSavedValue<ClickSetting>(name);', 'matjson::Value data = Global::get().mod->getSavedValue<matjson::Value>(name);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);')
-              t = t.replace('g.mod->setSavedValue(str, setts);', 'matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, data);')
-              t = re.sub(r'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);\s*\n\s*ClickSetting settings = matjson::Serialize<ClickSetting>::from_json\(data\);', 'ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);', t)
-              t = t.replace('asp::fs::exists(settings.path)', '(settings.path).exists()')
-              t = re.sub(r'\n\s*\n\s*\n', '\n\n', t)
-              p.write_text(t)
-              print('clickbot.cpp fixed V3')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name or 'clickbot.cpp' in fp.name:
-                  continue
-              txt = fp.read_text(errors='ignore')
-              txt2 = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
-              if txt != txt2:
-                  fp.write_text(txt2)
-                  print(f'fixed exists in {fp}')
-          PYEOF3
-          echo "=== PATCH 7 FIXED: Fix Label ==="
-          python3 << 'PYEOF4'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
-              t = re.sub(r'^[ \t]*\w+->updateLabel\s*\(\s*\)\s*;\s*\n', '', t, flags=re.MULTILINE)
-              t = re.sub(r'^[ \t]*\w+\.updateLabel\s*\(\s*\)\s*;\s*\n', '', t, flags=re.MULTILINE)
-              t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed Label in {fp}')
-          print('PATCH 7 done')
-          PYEOF4
-          echo "=== PATCH 8: Fix ButtonEditLayer setup + macro.cpp ==="
-          python3 << 'PYEOF5'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = t.replace('bool setup() override;', 'void setup() override;')
-              t = re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)', r'void \1::setup()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed setup in {fp}')
-          p = pathlib.Path('src/includes.hpp')
+              t=p.read_text(); t=t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);'); t=t.replace('g.mod->setSavedValue(str, setts);','matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, data);'); t=t.replace('asp::fs::exists(settings.path)','(settings.path).exists()'); p.write_text(t)
+          p=pathlib.Path('src/includes.hpp')
           if p.exists():
-              t = p.read_text()
-              t2 = t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())', 'ret->init(width, height)')
-              t2 = t2.replace('initAnchored(width, height', 'init(width, height')
-              if t != t2:
-                  p.write_text(t2)
-                  print('fixed STATIC_CREATE')
-          p = pathlib.Path('src/macro.cpp')
+              t=p.read_text(); t=t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())','ret->init(width, height)'); p.write_text(t)
+          p=pathlib.Path('src/utils/utils.hpp')
           if p.exists():
-              t = p.read_text()
-              t = t.replace('asp::fs::remove(path.string() + ".gdr", ec);', 'std::filesystem::remove(path.string() + ".gdr", ec);')
-              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
-              t = t.replace('path + extension.exists()', '(asp::fs::Path(path + extension)).exists()')
-              t = t.replace('(path + extension).exists()', '(asp::fs::Path(path + extension)).exists()')
-              t = t.replace('asp::fs::exists(autoSavesPath)', '(autoSavesPath).exists()')
-              t = t.replace('std::wstring widePath = Utils::widen(path);', 'std::string widePath = path;')
-              t = t.replace('if (widePath == L"Widen Error")', 'if (widePath.empty())')
-              t = t.replace('std::ofstream f(widePath, std::ios::binary);', 'std::ofstream f(path, std::ios::binary);')
-              t = t.replace('std::ifstream file(Utils::widen(path.string()));', 'std::ifstream file(path.string());')
-              t = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', t)
-              p.write_text(t)
-              print('macro.cpp fixed')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(\1, ec)', t)
-              t = re.sub(r'std::ifstream\s+(\w+)\(Utils::widen\(([^)]+)\)\)', r'std::ifstream \1(\2)', t)
-              t = re.sub(r'std::ofstream\s+(\w+)\(Utils::widen\(([^)]+)\)', r'std::ofstream \1(\2', t)
-              t = re.sub(r'(\w+)\s*\+\s*(\w+)\.exists\(\)', r'(asp::fs::Path(\1 + \2)).exists()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed widen/remove in {fp}')
-          print('PATCH 8 done')
-          PYEOF5
-          echo "=== PATCH 9: Hapus override di setup() ==="
-          python3 << 'PYEOF6'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
-              t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed setup override in {fp}')
-          print('PATCH 9 done')
-          PYEOF6
-          echo "=== PATCH 10 FIXED: Fix NineSlice + bool setup { + initAnchored + lbl; ==="
-          python3 << 'PYEOF7'
-          import pathlib, re
-          p = pathlib.Path('src/utils/utils.hpp')
+              t=p.read_text()
+              if 'NineSlice' not in t: t=t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);','static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);'); p.write_text(t)
+          p=pathlib.Path('src/utils/utils.cpp')
           if p.exists():
-              t = p.read_text()
-              if 'NineSlice' not in t:
-                  t = t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);', 'static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);')
-                  p.write_text(t)
-                  print('utils.hpp NineSlice overload added')
-          p = pathlib.Path('src/utils/utils.cpp')
+              t=p.read_text()
+              if 'NineSlice' not in t: t+='\nvoid Utils::setBackgroundColor(geode::NineSlice* bg){ cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color"); if(color==ccc3(51,68,153)) color=ccc3(255,255,255); bg->setColor(color); }\n'; p.write_text(t)
+          p=pathlib.Path('src/macro.cpp')
           if p.exists():
-              t = p.read_text()
-              if 'NineSlice' not in t:
-                  t += '\nvoid Utils::setBackgroundColor(geode::NineSlice* bg) {\n    cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color");\n    if (color == ccc3(51, 68, 153)) color = ccc3(255, 255, 255);\n    bg->setColor(color);\n}\n'
-                  p.write_text(t)
-                  print('utils.cpp NineSlice impl added')
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'\bbool\s+setup\s*\(\s*\)\s*\{', 'void setup() {', t)
-              t = re.sub(r'\bbool\s+(\w+)::setup\s*\(\s*\)\s*\{', r'void \1::setup() {', t)
-              if 'void setup()' in t:
-                  if 'Layer' in fp.name and fp.suffix == '.hpp':
-                      t = t.replace('return true;', '')
-              t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
-              t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
-              t = t.replace(', public TextInputDelegate', '')
-              t = t.replace(', TextInputDelegate', '')
-              t = re.sub(r'^[ \t]*lbl;\s*\n', '', t, flags=re.MULTILINE)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH10 in {fp}')
-          print('PATCH 10 done')
-          PYEOF7
-          echo "=== PATCH 11: Debug ClickSetting ==="
-          python3 << 'PYEOF8'
+              t=p.read_text(); t=re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)',r'std::filesystem::remove(\1, ec)',t); t=t.replace('std::wstring widePath = Utils::widen(path);','std::string widePath = path;'); t=t.replace('if (widePath == L"Widen Error")','if (widePath.empty())'); t=re.sub(r'Utils::widen\(([^)]+)\)',r'\1',t); p.write_text(t)
+          print('PATCH 1-12 done')
+          PY1
+          python3 << 'PY2'
           import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              t = fp.read_text(errors='ignore')
-              if 'struct ClickSetting' in t:
-                  print(f'--- ClickSetting in {fp} ---')
-                  idx = t.find('ClickSetting')
-                  print(t[max(0,idx-500):idx+1500])
-          print('PATCH 11 done')
-          PYEOF8
-          echo "=== PATCH 12: Fix Popup<...> + setup(...) + textChanged + return true sisa ==="
-          python3 << 'PYEOF9'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
-              t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
-              t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*;', 'void setup();', t)
-              t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*;', 'void setup();', t)
-              t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*\{', 'void setup() {', t)
-              t = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*\{', 'void setup() {', t)
-              t = re.sub(r'\bvoid\s+setup\s*\([^)]*\)\s*override', 'void setup()', t)
-              t = re.sub(r'\bvoid\s+setup\s*\([^)]+\)', 'void setup()', t)
-              t = re.sub(r'::setup\s*\([^)]*\)\s*override', '::setup()', t)
-              t = re.sub(r'::setup\s*\([^)]+\)', '::setup()', t)
-              t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override', lambda m: m.group(0).replace(' override', ''), t)
-              t = re.sub(r'\btextChanged\s*\([^)]*\)\s*override\s*;', lambda m: m.group(0).replace(' override', ''), t)
-              if 'Layer' in fp.name and fp.suffix == '.hpp':
-                  t = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
-                  t = t.replace('return true;', '')
-              t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
-              t = re.sub(r'(textChanged\s*\([^)]*\)\s*)override', r'\1', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH12 in {fp}')
-          print('PATCH 12 done')
-          PYEOF9
-          echo "=== PATCH 13: Fix return true huruf kecil + textChanged record_layer ==="
-          python3 << 'PYEOF10'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = t.replace('return True;', 'return true;')
-              t = t.replace('return TRUE;', 'return true;')
-              if 'record_layer' in fp.name:
-                  t = re.sub(r'textChanged\s*\([^)]*\)', 'textChanged(CCTextInputNode* p0)', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH13 in {fp}')
-          print('PATCH 13 done')
-          PYEOF10
-          echo "=== PATCH 14: Fix data -> jsonData + return true di void setup ==="
-          python3 << 'PYEOF11'
-          import pathlib, re
-          p = pathlib.Path('src/hacks/clickbot.cpp')
-          if p.exists():
-              t = p.read_text()
-              orig = t
-              t = t.replace('matjson::Value data =', 'matjson::Value jsonData =')
-              t = t.replace('from_json(data)', 'from_json(jsonData)')
-              t = t.replace('setSavedValue(str, data)', 'setSavedValue(str, jsonData)')
-              if t != orig:
-                  p.write_text(t)
-                  print('clickbot.cpp data -> jsonData fixed')
-          for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              if 'void setup()' in t or 'void setup(' in t:
-                  if 'bool setup' not in t:
-                      t2 = re.sub(r'^[ \t]*return true;\s*\n', '', t, flags=re.MULTILINE)
-                      if t2 != t:
-                          t = t2
-                          print(f'removed return true in void setup: {fp}')
-              if fp.name in ('save_macro_layer.hpp', 'macro_info_layer.hpp'):
-                  t2 = t.replace('return true;', '')
-                  if t2 != t:
-                      t = t2
-                      print(f'force removed return true in {fp.name}')
-              if t != orig:
-                  fp.write_text(t)
-          print('PATCH 14 done')
-          PYEOF11
-          echo "=== PATCH 15 FIXED: Fix keybinds.cpp - std::find + dispatchKeyboardMSG PANGGILAN DOANG ==="
-          python3 << 'PYEOF12'
-          import pathlib, re
-          p = pathlib.Path('src/keybinds.cpp')
-          if p.exists():
-              t = p.read_text()
-              orig = t
-              t = re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)', r'std::find(\1.begin(), \3.end(), \2) != \3.end()', t)
-              if 'std::find(g.keybinds[i].begin()), keyInt)' in t:
-                  t = t.replace('std::find(g.keybinds[i].begin()), keyInt)', 'std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
-              lines = t.split('\n')
-              new_lines = []
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              if fp.name=='clickbot.cpp': t=t.replace('matjson::Value data =','matjson::Value jsonData =').replace('from_json(data)','from_json(jsonData)').replace('setSavedValue(str, data)','setSavedValue(str, jsonData)')
+              t=re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)',r'std::find(\1.begin(), \3.end(), \2) != \3.end()',t)
+              t=t.replace('std::find(g.keybinds[i].begin()), keyInt)','std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
+              lines=t.split('\n'); nl=[]
               for line in lines:
-                  s = line.strip()
-                  if s.startswith('bool dispatchKeyboardMSG') or s.startswith('bool CCKeyboardDispatcher::dispatchKeyboardMSG'):
-                      new_lines.append(line)
-                  else:
-                      line2 = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', line)
-                      line2 = line2.replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)', 'dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)')
-                      new_lines.append(line2)
-              t = '\n'.join(new_lines)
-              if t != orig:
-                  p.write_text(t)
-                  print('keybinds.cpp fixed')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name or fp.name == 'keybinds.cpp':
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              lines = t.split('\n')
-              new_lines = []
+                  if line.strip().startswith('bool dispatchKeyboardMSG'): nl.append(line)
+                  else: nl.append(re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)',r'dispatchKeyboardMSG(\1, \2, \3, 0.0)',line))
+              t='\n'.join(nl).replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)','dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)').replace(', 0.0, 0.0)',', 0.0)')
+              t=re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool',r'listenForSettingChanges<bool>("\1", +[](bool',t)
+              t=re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int',r'listenForSettingChanges<int>("\1", +[](int',t)
+              t=t.replace('listenForSettingChanges<bool><bool>','listenForSettingChanges<bool>')
+              t=re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)',r'PlayLayer::init(\1, \2)',t)
+              t=re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)',r'PlayLayer::init(\1, false)',t)
+              lines=t.split('\n'); nl=[]
               for line in lines:
-                  s = line.strip()
-                  if s.startswith('bool dispatchKeyboardMSG'):
-                      new_lines.append(line)
-                  else:
-                      new_lines.append(re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', line))
-              t = '\n'.join(new_lines)
-              t = t.replace(', 0.0, 0.0)', ', 0.0)')
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed dispatch in {fp}')
-          print('PATCH 15 done')
-          PYEOF12
-          echo "=== PATCH 16 FIXED: Fix main.cpp - listenForSettingChanges + PlayLayer::init + processCommands (PANGGILAN DOANG) ==="
-          python3 << 'PYEOF13'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool', r'listenForSettingChanges<bool>("\1", +[](bool', t)
-              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int', r'listenForSettingChanges<int>("\1", +[](int', t)
-              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*std::string', r'listenForSettingChanges<std::string>("\1", +[](std::string', t)
-              t = t.replace('listenForSettingChanges<bool><bool>', 'listenForSettingChanges<bool>')
-              t = t.replace('listenForSettingChanges<bool><int>', 'listenForSettingChanges<int>')
-              t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
-              lines = t.split('\n')
-              new_lines = []
-              for line in lines:
-                  stripped = line.strip()
-                  if stripped.startswith('void processCommands') or stripped.startswith('bool processCommands'):
-                      new_lines.append(line)
-                  else:
-                      line = re.sub(r'processCommands\s*\(\s*([^,\)]+)\)', r'processCommands(\1, false, false)', line) if 'processCommands(' in line and 'void ' not in line else line
-                      line = line.replace('processCommands(dt, false, false, false, false)', 'processCommands(dt, false, false)')
-                      new_lines.append(line)
-              t = '\n'.join(new_lines)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH16 in {fp}')
-          print('PATCH 16 done')
-          PYEOF13
-          echo "=== PATCH 17: Benerin definisi processCommands ==="
-          python3 << 'PYEOF14'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = t.replace('void processCommands(float dt, false, false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
-              t = t.replace('void processCommands(float dt, false,false)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)')
-              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*,\s*false\s*,\s*false\s*\)', 'void processCommands(float dt, bool isHalfTick, bool isLastTick)', t)
-              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*\{', 'void processCommands(float dt, bool isHalfTick, bool isLastTick) {', t)
-              t = re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*;', 'void processCommands(float dt, bool isHalfTick, bool isLastTick);', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH17 in {fp}')
-          print('PATCH 17 done')
-          PYEOF14
-          echo "=== PATCH 18: Benerin definisi dispatchKeyboardMSG ==="
-          python3 << 'PYEOF15'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = t.replace('bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, 0.0)', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4)')
-              t = re.sub(r'(bool\s+dispatchKeyboardMSG\s*\([^)]*?)\s*,\s*0\.0\s*\)', r'\1, double p4)', t)
-              t = re.sub(r'(bool\s+CCKeyboardDispatcher::dispatchKeyboardMSG\s*\([^)]*?)\s*,\s*0\.0\s*\)', r'\1, double p4)', t)
-              t = re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*\{', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4) {', t)
-              t = re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*;', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4);', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PATCH18 in {fp}')
-          print('PATCH 18 done')
-          PYEOF15
-          echo "=== PATCH 19 FIXED: Benerin clickbot.cpp string pecah + jsonData + layout_mode init ==="
-          python3 << 'PYEOF16'
-          import pathlib, re
-          p = pathlib.Path('src/hacks/clickbot.cpp')
+                  if line.strip().startswith('void processCommands'): nl.append(line)
+                  else: nl.append(re.sub(r'processCommands\s*\(\s*([^,\)]+)\)',r'processCommands(\1, false, false)',line) if 'processCommands(' in line and 'void ' not in line else line)
+              t='\n'.join(nl).replace('processCommands(dt, false, false, false, false)','processCommands(dt, false, false)')
+              t=t.replace('void processCommands(float dt, false, false)','void processCommands(float dt, bool isHalfTick, bool isLastTick)')
+              t=re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*\{','void processCommands(float dt, bool isHalfTick, bool isLastTick) {',t)
+              t=re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*;','void processCommands(float dt, bool isHalfTick, bool isLastTick);',t)
+              t=t.replace('bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, 0.0)','bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4)')
+              t=re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*\{','bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4) {',t)
+              if t!=o: fp.write_text(t)
+          p=pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
-              t = p.read_text()
-              orig = t
-              t = re.sub(r'fmt::format\s*\(\s*"default_\{\s*\n\s*\}\.mp3"', 'fmt::format("default_{}.mp3"', t)
-              t = re.sub(r'fmt::format\s*\(\s*"default_\{[^"]*?\n[^"]*?\.mp3"', 'fmt::format("default_{}.mp3"', t, flags=re.DOTALL)
-              lines = t.split('\n')
-              new_lines = []
-              i = 0
-              while i < len(lines):
-                  line = lines[i]
-                  if 'fmt::format("default_{' in line and '}.mp3' not in line:
-                      if i+1 < len(lines) and '}.mp3' in lines[i+1]:
-                          m = re.search(r'\}\.mp3"\s*,\s*([^)]+)\)', lines[i+1])
-                          arg = m.group(1) if m else 'str'
-                          prefix = line.split('fmt::format')[0]
-                          new_lines.append(f'{prefix}fmt::format("default_{{}}.mp3", {arg});'.replace('{{}}', '{}'))
-                          i += 2
-                          continue
-                  new_lines.append(line)
-                  i += 1
-              t = '\n'.join(new_lines)
-              t = re.sub(r'^[ \t]*\}\.mp3",\s*[^;]+;\s*\n', '', t, flags=re.MULTILINE)
-              t = re.sub(r'fmt::format\("default_\{[^"\n]*$', 'fmt::format("default_{}.mp3", str)', t, flags=re.MULTILINE)
-              if 'setSavedValue(str, jsonData)' in t and 'matjson::Value jsonData = matjson::Serialize' not in t:
-                  t = t.replace('g.mod->setSavedValue(str, jsonData);', 'matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData);')
-              if t.count('matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);') > 1:
-                  first = True
-                  out = []
-                  for line in t.split('\n'):
-                      if 'matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);' in line:
-                          if first:
-                              first = False
-                              out.append(line)
-                          else:
-                              continue
-                      else:
-                          out.append(line)
-                  t = '\n'.join(out)
-              if t != orig:
-                  p.write_text(t)
-                  print('clickbot.cpp PATCH19 fixed')
-          p2 = pathlib.Path('src/hacks/layout_mode.cpp')
-          if p2.exists():
-              t = p2.read_text()
-              orig = t
-              t = t.replace('PlayLayer::init(level)', 'PlayLayer::init(level, false)')
-              t = re.sub(r'PlayLayer::init\s*\(\s*level\s*\)', 'PlayLayer::init(level, false)', t)
-              t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*\)', 'bool init(GJGameLevel * level, bool dontCreateObjects)', t)
-              if t != orig:
-                  p2.write_text(t)
-                  print('layout_mode.cpp PATCH19 fixed')
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'PlayLayer::init(\1, false)', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'fixed PlayLayer::init 1-arg in {fp}')
-          print('PATCH 19 done - TANPA CCARRAY, biar PATCH 21 yang handle!')
-          PYEOF16
-          echo "=== PATCH 21: SHIM CCARRAY_FOREACH ==="
-          python3 << 'PYEOF17'
+              t=p.read_text(); t=re.sub(r'fmt::format\s*\(\s*"default_\{[^"]*?\n[^"]*?\.mp3"','fmt::format("default_{}.mp3"',t,flags=re.DOTALL); t=re.sub(r'^[ \t]*\}\.mp3",\s*[^;]+;\s*\n','',t,flags=re.MULTILINE); p.write_text(t)
+          print('PATCH 13-19 done')
+          PY2
+          python3 << 'PY3'
           import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              t = re.sub(r'for\s*\(\s*unsigned int _cc_i\s*=\s*0;\s*_cc_i\s*<\s*([^\)]+?)->count\(\);\s*\+\+_cc_i\s*\)\s*\{\s*auto\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*static_cast<cocos2d::CCNode\*>\(\1->objectAtIndex\(_cc_i\)\);', r'CCARRAY_FOREACH(\1, \2)', t)
-              t = re.sub(r'for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'CCARRAY_FOREACH(\2, \1)', t)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'PATCH21 revert to CCARRAY in {fp}')
-          shim = '''
-          #ifdef CCARRAY_FOREACH
-          #undef CCARRAY_FOREACH
-          #endif
-          #define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)
-          #ifdef CCARRAY_FOREACH_REVERSE
-          #undef CCARRAY_FOREACH_REVERSE
-          #endif
-          #define CCARRAY_FOREACH_REVERSE(arr, obj) for (int _cc_idx = (int)(arr)->count() - 1; _cc_idx >= 0; --_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)
-          '''
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              if 'CCARRAY_FOREACH' not in t:
-                  continue
-              if '_cc_idx' in t:
-                  continue
-              lines = t.split('\n')
-              last_include = -1
-              for i, line in enumerate(lines):
-                  if line.strip().startswith('#include'):
-                      last_include = i
-              if last_include >= 0:
-                  lines.insert(last_include + 1, shim)
-                  fp.write_text('\n'.join(lines))
-                  print(f'PATCH21 shim added to {fp}')
-              else:
-                  fp.write_text(shim + '\n' + t)
-                  print(f'PATCH21 shim prepended to {fp}')
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              t=re.sub(r'for\s*\(\s*unsigned int _cc_i\s*=\s*0;\s*_cc_i\s*<\s*([^\)]+?)->count\(\);\s*\+\+_cc_i\s*\)\s*\{\s*auto\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*static_cast<cocos2d::CCNode\*>\(\1->objectAtIndex\(_cc_i\)\);',r'CCARRAY_FOREACH(\1, \2)',t)
+              t=re.sub(r'for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)',r'CCARRAY_FOREACH(\2, \1)',t)
+              if t!=o: fp.write_text(t)
+          shim='\n#ifdef CCARRAY_FOREACH\n#undef CCARRAY_FOREACH\n#endif\n#define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)\n'
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore')
+              if 'CCARRAY_FOREACH' not in t or '_cc_idx' in t: continue
+              lines=t.split('\n'); li=-1
+              for i,l in enumerate(lines):
+                  if l.strip().startswith('#include'): li=i
+              if li>=0: lines.insert(li+1,shim); fp.write_text('\n'.join(lines))
+              else: fp.write_text(shim+'\n'+t)
           print('PATCH 21 done')
-          PYEOF17
-          echo "=== PATCH 22: Siapin build -k 0 ==="
-          python3 << 'PYEOF18'
-          import pathlib
-          pathlib.Path('/tmp/build_k0.txt').write_text('-k 0 = jalan terus sampe akhir, kumpulin semua error')
-          print('PATCH 22 done')
-          PYEOF18
-          echo "=== PATCH 23 BARU: Fix render_settings_layer.cpp - getInputNode + m_placeholderLabel + return true di void setup ==="
-          python3 << 'PYEOF19'
+          PY3
+          python3 << 'PY4'
           import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name:
-                  continue
-              t = fp.read_text(errors='ignore')
-              orig = t
-              # 1. getInputNode() UDAH GAK ADA di Geode 6.1 - TextInput sendiri yang punya setDelegate / setAllowedChars
-              # extensionInput->getInputNode()->setDelegate(this) -> extensionInput->setDelegate(this)
-              t = t.replace('->getInputNode()->', '->')
-              t = t.replace('.getInputNode()->', '.')
-              # Sisa: X->getInputNode() tanpa -> sesudahnya (kalo ada) -> X
-              t = re.sub(r'->getInputNode\(\)', '', t)
-              t = re.sub(r'\.getInputNode\(\)', '', t)
-              # 2. m_placeholderLabel UDAH GAK ADA - hapus SEMUA baris yang nyentuh m_placeholderLabel
-              # Contoh: argsInput->m_placeholderLabel->setOpacity(100); -> HAPUS BARIS
-              # Contoh: extensionInput->m_placeholderLabel->setOpacity(100); -> HAPUS BARIS
-              lines = t.split('\n')
-              new_lines = []
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              t=t.replace('->getInputNode()->','->').replace('.getInputNode()->','.')
+              t=re.sub(r'->getInputNode\(\)','',t); t=re.sub(r'\.getInputNode\(\)','',t)
+              lines=t.split('\n'); nl=[]
               for line in lines:
-                  if 'm_placeholderLabel' in line:
-                      print(f'PATCH23 hapus m_placeholderLabel di {fp}: {line.strip()}')
-                      continue
-                  new_lines.append(line)
-              t = '\n'.join(new_lines)
-              # 3. void setup() gak boleh return true - hapus return true di file render_settings_layer
-              if 'render_settings_layer' in fp.name:
-                  # Hapus semua 'return true;' yang ada di dalam void setup()
-                  # Cara aman: hapus semua return true; di file ini, karena setup() nya void
-                  # Cek dulu: kalo file ini punya bool function lain yang butuh return true, jangan hapus semua!
-                  # Di render_settings_layer, setup() nya void, jadi return true di line 517 itu yang salah
-                  t = t.replace('    return true;\n}', '\n}')
-                  t = re.sub(r'^[ \t]*return true;\s*\n(?=[ \t]*\})', '', t, flags=re.MULTILINE)
-              if t != orig:
-                  fp.write_text(t)
-                  print(f'PATCH23 fixed {fp}')
-          # Print hasil render_settings_layer biar keliatan
-          p = pathlib.Path('src/ui/render_settings_layer.cpp')
-          if p.exists():
-              t = p.read_text()
-              print('=== CEK render_settings_layer.cpp - masih ada getInputNode / m_placeholderLabel / return true di setup? ===')
-              for i, l in enumerate(t.splitlines(), 1):
-                  if 'getInputNode' in l or 'm_placeholderLabel' in l:
-                      print(f'{i}: {l}')
-              print('=== CEK setup() ===')
-              for i, l in enumerate(t.splitlines(), 1):
-                  if 'void setup' in l or 'return true' in l:
-                      print(f'{i}: {l}')
-              print('=== END CEK ===')
+                  if 'm_placeholderLabel' in line: continue
+                  nl.append(line)
+              t='\n'.join(nl)
+              if 'render_settings_layer' in fp.name: t=t.replace('    return true;\n}','\n}'); t=re.sub(r'^[ \t]*return true;\s*\n(?=[ \t]*\})','',t,flags=re.MULTILINE)
+              if t!=o: fp.write_text(t)
           print('PATCH 23 done')
-          PYEOF19
+          PY4
+          python3 << 'PY5'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t=fp.read_text(errors='ignore'); o=t
+              lines=t.split('\n'); nl=[]
+              for line in lines:
+                  if 'onClickTrackNode' in line: continue
+                  if 'm_cursor' in line: continue
+                  if 'TextInput' in t and re.search(r'\w*Input\d*->(setDelegate|setAllowedChars)\s*\(',line): continue
+                  nl.append(line)
+              t='\n'.join(nl)
+              if t!=o: fp.write_text(t); print(f'PATCH24 fixed {fp}')
+          print('PATCH 24 done - fix BUILD #37!')
+          PY5
           ls -la
-
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:
           target: Android32
           combine: true
         continue-on-error: true
-
+        env:
+          CXXFLAGS: "-ferror-limit=0"
       - name: Upload Result
         uses: actions/upload-artifact@v4
         if: always()
@@ -635,52 +195,21 @@ jobs:
             build/*.geode
             *.geode
           if-no-files-found: warn
-
       - name: BUILD ULANG -k 0 + LAPORAN AKHIR
         if: always()
         run: |
-          echo "=================================================="
-          echo "JALAN TERUS SAMPE AKHIR - KUMPULIN SEMUA ERROR"
-          echo "ninja -k 0 = ketemu error JANGAN berhenti!"
-          echo "=================================================="
-          echo ""
-          if [ ! -d build ]; then
-            echo "❌ Folder build GAK ADA - setup gagal sebelum compile"
-            echo "Lihat step Build Android32 di atas untuk error setup-nya"
-            exit 1
-          fi
-          echo ">>> Build ulang pake -k 0, jalan terus sampe file terakhir..."
-          echo ""
+          echo "JALAN TERUS SAMPE AKHIR - kumpulin semua error"
+          if [ ! -d build ]; then echo "❌ Folder build GAK ADA"; exit 1; fi
           cmake --build build -- -k 0 > /tmp/all_build.log 2>&1 || true
-          echo ""
-          echo "=================================================="
-          echo "===== HASIL AKHIR ====="
-          echo "=================================================="
           ERROR_COUNT=$(grep -c "error:" /tmp/all_build.log || true)
           echo "Jumlah baris error: $ERROR_COUNT"
-          echo ""
           if [ "$ERROR_COUNT" = "0" ]; then
-            echo "✅✅✅ SUKSES! GAK ADA ERROR SAMA SEKALI! ✅✅✅"
-            echo ""
-            echo "File .geode yang ketemu:"
-            find build -name "*.geode" -exec ls -lh {} \; || echo "Cari di root..."
-            ls -lh *.geode 2>/dev/null || true
-            ls -lh build/*.geode 2>/dev/null || true
-            echo ""
-            echo "✅ Download .geode-nya di Artifacts di atas! Done!"
+            echo "✅✅✅ SUKSES! GAK ADA ERROR!"
+            find build -name "*.geode" -exec ls -lh {} \;
           else
-            echo "❌❌❌ MASIH ADA $ERROR_COUNT ERROR! ❌❌❌"
-            echo ""
-            echo "===== SEMUA ERROR - COPY DARI SINI ====="
-            echo ""
+            echo "❌ MASIH ADA $ERROR_COUNT ERROR!"
             grep -n "error:" /tmp/all_build.log | head -n 100
-            echo ""
-            echo "===== DETAIL TIAP ERROR (file + 5 baris sesudahnya) ====="
-            echo ""
+            echo "===== DETAIL ====="
             grep -n -A 5 "error:" /tmp/all_build.log | head -n 500
-            echo ""
-            echo "===== AKHIR SEMUA ERROR - COPY SAMPE SINI ====="
-            echo ""
-            echo "Kirim semua yang di atas ke gue, gue benerin SEMUA-nya dalam 1x patch!"
             exit 1
           fi

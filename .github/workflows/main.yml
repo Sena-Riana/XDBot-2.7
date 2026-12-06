@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V27 - Full Geode 5 ke 6.1 + Fix BUILD #66
+      - name: Unzip + Auto Patch V28 - Full Geode 5 ke 6.1 + Fix BUILD #67
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -433,7 +433,13 @@ jobs:
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
+              # HANYA yang manggil, BUKAN definisi! Definisi ada 'bool dispatchKeyboardMSG(' / 'enumKeyCodes key'!
+              lines = t.split('\n'); out=[]
+              for line in lines:
+                  if 'dispatchKeyboardMSG' in line and 'bool dispatchKeyboardMSG' not in line and 'enumKeyCodes key' not in line:
+                      line = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', line)
+                  out.append(line)
+              t = '\n'.join(out)
               t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\s*\)\s*\)', r'if (ret->init(\1))', t)
               t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\)\)', r'if (ret->init(\1))', t)
               t = t.replace('->setString();', '->setString("");')
@@ -464,39 +470,86 @@ jobs:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY25
-          echo "=== PATCH 26 FIX BUILD #65: unwrapOrDefault() balikin optional, bukan Path! HANYA 1X, JANGAN DOUBLE! ==="
+          echo "=== PATCH 26 FIX: unwrapOrDefault() -> unwrap().value_or(...), 1X DOANG! ==="
           python3 << 'PY26'
           import pathlib
           for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
               t = p.read_text(); o=t
-              # CUMA ganti unwrapOrDefault() -> unwrap().value_or(...), 1X DOANG!
-              # JANGAN ada gantian ke-2 yang nimpa res.unwrap() lagi, itu yang bikin double di #66!
               t = t.replace('res.unwrapOrDefault()', 'res.unwrap().value_or(asp::fs::Path(""))')
               if t!=o:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY26
-          echo "=== PATCH 27 FIX BUILD #66: Collapse value_or double jadi single! ==="
+          echo "=== PATCH 27 FIX: Collapse value_or double jadi single! ==="
           python3 << 'PY27'
           import pathlib
           for name in ['src/ui/load_macro_layer.cpp', 'src/ui/clickbot_layer.cpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
               t = p.read_text(); o=t
-              # Kalo masih ada double gara-gara patch lama: value_or(...).value_or(...) -> value_or(...) 1X!
-              # Ulangi sampe gak ada double lagi (kalo triple dll)!
               while '.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))' in t:
                   t = t.replace('.value_or(asp::fs::Path("")).value_or(asp::fs::Path(""))', '.value_or(asp::fs::Path(""))')
               if t!=o:
                   p.write_text(t)
                   print(f"PATCHED {name}")
           PY27
+          echo "=== PATCH 28 FIX BUILD #67: keybinds definisi + PlayLayer 1 arg + FLAlertLayer + renderer parent/rename/remove ==="
+          python3 << 'PY28'
+          import pathlib, re
+          # 1. keybinds.cpp: definisi dispatchKeyboardMSG yang keubah jadi , 0.0) -> balikin jadi , double)
+          p = pathlib.Path('src/keybinds.cpp')
+          if p.exists():
+              t = p.read_text()
+              t = t.replace('bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, 0.0)', 'bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double)')
+              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*enumKeyCodes key\s*,\s*bool isKeyDown\s*,\s*bool isKeyRepeat\s*,\s*0\.0\s*\)', 'dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double)', t)
+              p.write_text(t)
+          # 2. PlayLayer::init(level) 1 arg -> 2 args, di SEMUA file!
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              t = re.sub(r'PlayLayer::init\s*\(\s*([^,()]+?)\s*\)', r'PlayLayer::init(\1, false)', t)
+              if t!=o: fp.write_text(t)
+          # 3. button_setting.cpp: FLAlertLayer gak punya onClose! Balikin ke keyBackClicked()!
+          p = pathlib.Path('src/ui/button_setting.cpp')
+          if p.exists():
+              t = p.read_text()
+              t = t.replace('layer->onClose(nullptr)', 'layer->keyBackClicked()')
+              t = t.replace('layer->onClose(nullptr);', 'layer->keyBackClicked();')
+              p.write_text(t)
+          # 4. renderer.cpp: parent_path() -> parent(), widen+remove, asp::rename -> std::rename, "lit".string() -> "lit"!
+          p = pathlib.Path('src/renderer/renderer.cpp')
+          if p.exists():
+              t = p.read_text(); o=t
+              t = t.replace('.parent_path()', '.parent()')
+              # asp::fs::Path(Utils::widen(path)).remove() -> std::remove(asp::fs::Path(path).string().c_str())
+              t = re.sub(r'asp::fs::Path\s*\(\s*Utils::widen\s*\(\s*([^()]+?)\s*\)\s*\)\.remove\(\)', r'std::remove(asp::fs::Path(\1).string().c_str())', t)
+              t = t.replace('Utils::widen(path)', 'path')
+              t = t.replace('Utils::widen(', '(')
+              # asp::fs::rename(a, b, ec) -> std::rename(a.string().c_str(), b.string().c_str())
+              t = re.sub(r'asp::fs::rename\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'std::rename(\1.string().c_str(), asp::fs::Path(\2).string().c_str())', t)
+              # "fmodoutput.wav".string().c_str() -> "fmodoutput.wav"
+              t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
+              # Sisa .string().c_str() yang nempel di literal lain, benerin juga!
+              t = re.sub(r'std::remove\s*\(\s*"([^"]+)"\.string\(\)', r'std::remove("\1"', t)
+              if '#include <cstdio>' not in t:
+                  t = '#include <cstdio>\n' + t
+              if t!=o: p.write_text(t)
+          # 5. Global: "xxx".string().c_str() -> "xxx" di SEMUA file (string literal gak perlu .string())!
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              t = re.sub(r'"([^"]+)"\.string\(\)\.c_str\(\)', r'"\1"', t)
+              if t!=o: fp.write_text(t)
+          PY28
           echo "=== VERIFIKASI ==="
-          echo -n "unwrapOrDefault sisa (harus 0): "; grep -rn "unwrapOrDefault" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
-          echo -n "value_or double sisa (harus 0): "; grep -rn "value_or.*value_or" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp | wc -l
-          echo -n "value_or single baru: "; grep -n "value_or(asp::fs::Path" src/ui/load_macro_layer.cpp src/ui/clickbot_layer.cpp
+          echo -n "keybinds 0.0 definisi sisa (harus 0): "; grep -n "isKeyRepeat, 0.0" src/keybinds.cpp | wc -l
+          echo -n "PlayLayer::init 1 arg sisa: "; grep -rn "PlayLayer::init([^,)]*)" src/ | wc -l
+          echo -n "FLAlertLayer onClose sisa: "; grep -n "onClose" src/ui/button_setting.cpp | wc -l
+          echo -n "parent_path sisa: "; grep -rn "parent_path" src/ | wc -l
+          echo -n "asp::fs::rename sisa: "; grep -rn "asp::fs::rename" src/ | wc -l
+          echo -n "literal .string() sisa: "; grep -rn '"[^"]*"\.string' src/ | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

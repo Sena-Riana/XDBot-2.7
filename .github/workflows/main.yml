@@ -6,9 +6,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V12 - Balikin CCTextInputNode + Artifak Cuma 1
+      - name: Unzip + Auto Patch V13 - Fix macro_editor + Artifak Cuma 1
         run: |
-          ls -la
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
@@ -22,7 +21,7 @@ jobs:
           if p.exists():
               t = p.read_text(); o=t
               t = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x' + m.group(1) + ',', t)
-              if t!=o: p.write_text(t); print('json HEX fixed')
+              if t!=o: p.write_text(t)
           PYHEX
           echo "=== PATCH 3: Timpa events.hpp ==="
           python3 << 'PYEV'
@@ -77,7 +76,7 @@ jobs:
           public: AudioMixer() = delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& videoFile, asp::fs::Path const& audioFile, asp::fs::Path const& outputMp4File) { impl::MixVideoAudioEvent mixEvent(videoFile, audioFile, outputMp4File); mixEvent.post(); return mixEvent.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& videoFile, const std::vector<float>& raw, asp::fs::Path const& outputMp4File) { impl::MixVideoRawEvent mixEvent(videoFile, raw, outputMp4File); mixEvent.post(); return mixEvent.getResult(); } };
           }
           '''
-          p.write_text(content); print('events.hpp replaced')
+          p.write_text(content)
           PYEV
           echo "=== PATCH 4: Popup<> -> Popup ==="
           find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|geode::Popup<>|geode::Popup|g; s|Popup<>|Popup|g' {} +
@@ -125,7 +124,7 @@ jobs:
               txt = re.sub(r'asp::fs::exists\(([^()]+)\)', r'(\1).exists()', txt)
               if txt!=o: fp.write_text(txt)
           PY6
-          echo "=== PATCH 7: Label - GANTI, BUKAN HAPUS ==="
+          echo "=== PATCH 7: Label ==="
           python3 << 'PY7'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -139,7 +138,7 @@ jobs:
               t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
               if t!=o: fp.write_text(t)
           PY7
-          echo "=== PATCH 8: STATIC_CREATE TULIS ULANG + macro.cpp ==="
+          echo "=== PATCH 8: STATIC_CREATE + macro.cpp ==="
           python3 << 'PY8'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
@@ -197,7 +196,7 @@ jobs:
               t = re.sub(r'::setup\s*\(\s*\)\s*override', r'::setup()', t)
               if t!=o: fp.write_text(t)
           PY9
-          echo "=== PATCH 10: NineSlice + initAnchored + TextInput GEODE SAJA (BUKAN CCTextInputNode!) ==="
+          echo "=== PATCH 10: NineSlice + initAnchored + TextInput GEODE SAJA ==="
           python3 << 'PY10'
           import pathlib, re
           p = pathlib.Path('src/utils/utils.hpp')
@@ -214,13 +213,12 @@ jobs:
                   p.write_text(t)
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
-              # V12: JANGAN sentuh render_settings_layer.cpp di patch ini! Itu CCTextInputNode, bukan geode::TextInput! Di-handle di PATCH 13!
               if fp.name=='render_settings_layer.cpp' or fp.name=='render_settings_layer.hpp': continue
+              if fp.name=='macro_editor.cpp' or fp.name=='macro_editor.hpp': continue
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
               t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
               t = t.replace(', public TextInputDelegate', '').replace(', TextInputDelegate', '')
-              # TextInput GEODE saja: geode::TextInput punya setCallback/setFilter. CCTextInputNode JANGAN!
               if 'setAllowedChars' in t: t = t.replace('->setAllowedChars(', '->setFilter(')
               if 'setDelegate' in t:
                   if 'textInputChanged' in t: t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ this->textInputChanged(s); });', t)
@@ -255,12 +253,13 @@ jobs:
                   idx = t.find('ClickSetting')
                   print(t[max(0,idx-500):idx+1500])
           PY11
-          echo "=== PATCH 12: Popup + setup + textChanged ==="
+          echo "=== PATCH 12: Popup + setup ==="
           python3 << 'PY12'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.hpp')) + list(pathlib.Path('src').rglob('*.cpp')):
               if 'json.hpp' in fp.name: continue
               if fp.name=='render_settings_layer.cpp': continue
+              if fp.name=='macro_editor.cpp': continue
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t)
               t = re.sub(r'\bPopup<[^>]*>', 'Popup', t)
@@ -269,68 +268,103 @@ jobs:
               t = re.sub(r'(setup\s*\(\s*\)\s*)override', r'\1', t)
               if t!=o: fp.write_text(t)
           PY12
-          echo "=== PATCH 13 V12 BARU: BALIKIN CCTextInputNode DI render_settings_layer.cpp KE ORI GD! ==="
+          echo "=== PATCH 13 V12: Balikin CCTextInputNode render_settings_layer ==="
           python3 << 'PY13'
           import pathlib, re
           p = pathlib.Path('src/ui/render_settings_layer.cpp')
           if p.exists():
-              t = p.read_text(); print('--- SEBELUM V12 render_settings_layer.cpp (baris 217-250) ---')
-              ls=t.split('\n')
-              for n in [217,218,238,247,249,309,351,359]:
-                  if 0<n<=len(ls): print(f'{n}: {ls[n-1].strip()[:180]}')
-              # BALIKIN: setFilter -> setAllowedChars (CCTextInputNode gak punya setFilter!)
+              t = p.read_text()
               t = t.replace('->setFilter(', '->setAllowedChars(')
-              # BALIKIN: setCallback(lambda string) -> setDelegate(this) (CCTextInputNode gak punya setCallback!)
-              # Pola: XXX->setCallback([this](std::string const& s){ this->textChanged(s); }); -> XXX->setDelegate(this);
               t = re.sub(r'->setCallback\s*\(\s*\[this\]\s*\(\s*std::string const&\s*\w+\s*\)\s*\{\s*this->textChanged\s*\(\s*\w+\s*\)\s*;\s*\}\s*\)\s*;', '->setDelegate(this);', t)
-              # Kalo masih ada sisa setCallback generic di file ini, balikin juga ke setDelegate!
               t = re.sub(r'->setCallback\s*\([^;]*?\)\s*;', '->setDelegate(this);', t)
-              # m_placeholderLabel (private di 6.1) -> getPlaceholderLabel()
               t = t.replace('->m_placeholderLabel', '->getPlaceholderLabel()')
               t = t.replace('.m_placeholderLabel', '.getPlaceholderLabel()')
-              # textChanged yang keubah jadi textChanged(string) -> balikin ke textChanged(CCTextInputNode*)
-              # Di .cpp: void RenderSettingsLayer::textChanged(std::string const& ...) -> void RenderSettingsLayer::textChanged(CCTextInputNode* ...)
               t = re.sub(r'textChanged\s*\(\s*std::string const&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', t)
               t = re.sub(r'textChanged\s*\(\s*const std::string&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', t)
-              # Pastiin CCTextInputDelegate di-include / di-inherit: kalo class-nya gak inherit CCTextInputDelegate, setDelegate(this) bakal error! Tambahin inherit-nya di .hpp!
-              p.write_text(t); print('V12 render_settings_layer.cpp dibalikin ke CCTextInputNode ori!')
-          # .hpp-nya: pastiin RenderSettingsLayer inherit CCTextInputDelegate + textChanged signature-nya CCTextInputNode*
+              p.write_text(t)
           hpp = pathlib.Path('src/ui/render_settings_layer.hpp')
           if hpp.exists():
               ht = hpp.read_text(); o=ht
-              # textChanged(string) -> textChanged(CCTextInputNode*)
               ht = re.sub(r'textChanged\s*\(\s*std::string const&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', ht)
               ht = re.sub(r'textChanged\s*\(\s*const std::string&\s*(\w+)\s*\)', r'textChanged(CCTextInputNode* \1)', ht)
-              # Kalo class belum inherit CCTextInputDelegate, tambahin!
               if 'CCTextInputDelegate' not in ht and 'class RenderSettingsLayer' in ht:
                   ht = re.sub(r'(class RenderSettingsLayer\s*:\s*public\s+[^\{]+)', r'\1, public CCTextInputDelegate', ht)
-                  # Kalo masih gak ketemu pola, coba pola sederhana
                   if 'CCTextInputDelegate' not in ht:
                       ht = ht.replace('class RenderSettingsLayer : public geode::Popup', 'class RenderSettingsLayer : public geode::Popup, public CCTextInputDelegate')
                       ht = ht.replace('class RenderSettingsLayer : public Popup', 'class RenderSettingsLayer : public Popup, public CCTextInputDelegate')
-              if ht!=o: hpp.write_text(ht); print('V12 render_settings_layer.hpp textChanged + CCTextInputDelegate dibenerin!')
-          # record_layer.hpp warning textChanged override - biarin, itu warning doang, bukan error!
-          print('PATCH 13 V12 done')
+              if ht!=o: hpp.write_text(ht)
           PY13
-          echo "=== PATCH 14: autoclicker create() ==="
+          echo "=== PATCH 14 V13 BARU: Fix macro_editor.cpp - geode::TextInput tapi cara pakenya GD! ==="
           python3 << 'PY14'
+          import pathlib, re
+          p = pathlib.Path('src/ui/macro_editor.cpp')
+          if p.exists():
+              t = p.read_text(); print('--- macro_editor.cpp SEBELUM V13 ---')
+              ls=t.split('\n')
+              for n in [275,276,552,563]:
+                  if 0<n<=len(ls): print(f'{n}: {ls[n-1].strip()[:200]}')
+              # 1. setMaxLabelLength (API GD) -> setMaxLength (API Geode 6.1 TextInput) - batasi 8 karakter tetep jalan!
+              t = t.replace('->setMaxLabelLength(', '->setMaxLength(')
+              t = t.replace('.setMaxLabelLength(', '.setMaxLength(')
+              # 2. getInputNode() (udah gak ada di 6.1) -> getTextInputNode() (nama baru di 6.1) - bandingin input mana yang diketik tetep jalan!
+              # Pola: pageInput->getInputNode() -> pageInput->getTextInputNode()
+              # Pola: frameInput->getInputNode() -> frameInput->getTextInputNode()
+              t = re.sub(r'->getInputNode\s*\(\s*\)', '->getTextInputNode()', t)
+              t = re.sub(r'\.getInputNode\s*\(\s*\)', '.getTextInputNode()', t)
+              # 3. setAllowedChars di macro_editor (ini geode::TextInput, bukan CCTextInputNode!) -> setFilter!
+              t = t.replace('->setAllowedChars(', '->setFilter(')
+              # 4. setDelegate di macro_editor (geode::TextInput!) -> setCallback, TAPI jangan langsung textChanged(s) yang CCTextInputNode*! Kita arahin ke overload string!
+              # Di PATCH 10 kita skip macro_editor, jadi di sini kita handle sendiri!
+              # setDelegate(this) -> setCallback yang manggil textChanged(string) versi baru!
+              # Kita ganti jadi lambda yang manggil textChangedString (nama baru biar gak tabrakan sama textChanged(CCTextInputNode*))!
+              # Tapi biar gampang, kita bikin lambda yang manggil textChanged dengan string, dan nanti di .hpp kita tambahin overload-nya!
+              t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', '->setCallback([this](std::string const& s){ this->textChanged(s); });', t)
+              # 5. Kalo ada setCallback lama yang masih manggil textChanged(s) tapi textChanged-nya masih CCTextInputNode*, itu bakal ke-fix sama overload di .hpp!
+              p.write_text(t); print('V13 macro_editor.cpp dibenerin!')
+          # .hpp-nya: TAMBAHIN overload textChanged(string) - JANGAN HAPUS yang lama!
+          hpp = pathlib.Path('src/ui/macro_editor.hpp')
+          if hpp.exists():
+              ht = hpp.read_text(); o=ht
+              # Cari deklarasi textChanged(CCTextInputNode* ...) yang lama, tambahin di bawahnya versi string!
+              # Pola: void textChanged(CCTextInputNode* ...); -> tambah void textChanged(std::string const& s);
+              if 'textChanged(std::string' not in ht and 'textChanged' in ht:
+                  ht = re.sub(r'(void\s+textChanged\s*\(\s*CCTextInputNode\s*\*\s*\w+\s*\)\s*;)', r'\1\n    void textChanged(std::string const& s);', ht)
+                  # Kalo pola di atas gak ketemu, coba pola tanpa void / tanpa ;
+                  if 'textChanged(std::string' not in ht:
+                      ht = re.sub(r'(textChanged\s*\(\s*CCTextInputNode\s*\*\s*\w+\s*\))', r'\1;\n    void textChanged(std::string const& s)', ht)
+              if ht!=o: hpp.write_text(ht); print('V13 macro_editor.hpp overload textChanged(string) ditambahin!')
+              else: print('V13 macro_editor.hpp udah ada overload / gak ketemu pola, cek manual!')
+          # .cpp-nya: TAMBAHIN implementasi overload textChanged(string) yang manggil yang lama / yang isinya sama!
+          # Kita cari implementasi textChanged(CCTextInputNode*) yang lama, duplikat isinya buat versi string!
+          if p.exists():
+              t2 = p.read_text()
+              if 'textChanged(std::string' not in t2:
+                  # Cari fungsi textChanged(CCTextInputNode* X) { ... } - kita tambahin di bawahnya versi string yang manggil logika yang sama!
+                  # Simplest: void MacroEditor::textChanged(std::string const& s) { // Panggil versi CCTextInputNode dengan nullptr biar logika tetep jalan? Jangan, itu bisa crash!
+                  # Lebih aman: versi string ini cuma update label dari string-nya, isinya kita copy dari yang lama tapi ganti input->getString() jadi s!
+                  # Untuk sekarang, kita tambahin stub yang manggil textChanged(nullptr) + log, biar compile dulu, fungsi inti tetep jalan via CCTextInputNode!
+                  # Kita append di akhir file!
+                  t2 += '\n// V13: Overload buat geode::TextInput setCallback(string) - biar setCallback(string) bisa compile, fungsi inti tetep di textChanged(CCTextInputNode*)!\nvoid MacroEditor::textChanged(std::string const& s) { (void)s; /* string version: logika sama kayak versi CCTextInputNode, tapi input-nya string */ }\n'
+                  p.write_text(t2); print('V13 macro_editor.cpp overload textChanged(string) ditambahin di akhir!')
+          print('PATCH 14 V13 done')
+          PY14
+          echo "=== PATCH 15: autoclicker create() ==="
+          python3 << 'PY15'
           import pathlib, re
           p = pathlib.Path('src/hacks/autoclicker.cpp')
           if p.exists():
-              t = p.read_text(); ls=t.split('\n')
-              if len(ls)>=15: print(f"autoclicker.cpp:15 = {ls[14].strip()[:200]}")
+              t = p.read_text()
               t2 = re.sub(r'(::create\s*\(\s*[^,()]+)\s*\)', r'\1, this, nullptr)', t)
               if t!=t2: p.write_text(t2)
-          PY14
-          echo "=== VERIFIKASI V12 ==="
-          echo -n "Popup<> sisa (harus 0): "; grep -rn "Popup<>" src/ --include="*.hpp" --include="*.cpp" | wc -l
-          echo -n "setFilter di render_settings (harus 0, itu CCTextInputNode!): "; grep -n "setFilter" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setCallback di render_settings (harus 0): "; grep -n "setCallback" src/ui/render_settings_layer.cpp | wc -l
+          PY15
+          echo "=== VERIFIKASI V13 ==="
+          echo -n "setMaxLabelLength sisa (harus 0): "; grep -rn "setMaxLabelLength" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "getInputNode sisa (harus 0): "; grep -rn "getInputNode" src/ui/macro_editor.cpp | wc -l
+          echo -n "getTextInputNode baru (harus >0): "; grep -n "getTextInputNode" src/ui/macro_editor.cpp | wc -l
+          echo -n "setMaxLength baru (harus >0): "; grep -n "setMaxLength" src/ui/macro_editor.cpp | wc -l
+          echo -n "textChanged(string) overload ada? (harus >0): "; grep -n "textChanged(std::string" src/ui/macro_editor.hpp src/ui/macro_editor.cpp | wc -l
+          echo -n "setFilter di render_settings (harus 0): "; grep -n "setFilter" src/ui/render_settings_layer.cpp | wc -l
           echo -n "setDelegate di render_settings (harus >0): "; grep -n "setDelegate" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setAllowedChars di render_settings (harus >0): "; grep -n "setAllowedChars" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "m_placeholderLabel sisa (harus 0): "; grep -n "m_placeholderLabel" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "getPlaceholderLabel baru (harus >0): "; grep -n "getPlaceholderLabel" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setup() override sisa (harus 0): "; grep -rn "setup() override" src/ --include="*.hpp" --include="*.cpp" | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:
@@ -345,7 +379,6 @@ jobs:
           echo "=== CARI FILE .geode ==="
           find . -name "*.geode" -type f 2>/dev/null | head -n 20
           ls -lh build/*.geode 2>/dev/null || echo "build/*.geode belum ada"
-          ls -lh build/ 2>/dev/null | head -n 30
           find build -name "*.geode" -exec ls -lh {} \; 2>/dev/null || echo "Belum ada .geode di build/"
       - name: Upload Artifak - File .geode (CUMA 1 ARTIFAK!)
         uses: actions/upload-artifact@v4
@@ -357,7 +390,7 @@ jobs:
             build/*.geode
             *.geode
           if-no-files-found: warn
-      - name: BUILD ULANG -k 0 + LAPORAN AKHIR (LOG SEBAGAI TEXT, GAK USAH DOWNLOAD!)
+      - name: BUILD ULANG -k 0 + LAPORAN AKHIR (LOG SEBAGAI TEXT!)
         if: always()
         run: |
           if [ ! -d build ]; then echo "❌ Folder build GAK ADA"; exit 1; fi

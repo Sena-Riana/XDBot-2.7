@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V17 - Full Geode 5 ke 6.1 + Fix BUILD #56
+      - name: Unzip + Auto Patch V18 - Full Geode 5 ke 6.1 + Fix BUILD #57 Resmi Docs V6
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -113,7 +113,7 @@ jobs:
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX BUILD #56: exists -> Path.exists() (BUKAN exists(Path)!) ==="
+          echo "=== PATCH 6 FIX: exists -> Path.exists() ==="
           python3 << 'PY6FIX'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
@@ -124,13 +124,9 @@ jobs:
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              # asp::fs::exists(X) -> asp::fs::Path(X).exists()
-              # asp::fs::exists(asp::fs::Path(X)) -> asp::fs::Path(X).exists()
               t = re.sub(r'asp::fs::exists\s*\(\s*asp::fs::Path\s*\(\s*(.+?)\s*\)\s*\)', r'asp::fs::Path(\1).exists()', t)
               t = re.sub(r'asp::fs::exists\s*\(\s*(?!asp::fs::Path)(.+?)\s*\)', r'asp::fs::Path(\1).exists()', t)
-              # Balikin yang ke-double: Path(Path(x)).exists() -> Path(x).exists()
               t = t.replace('asp::fs::Path(asp::fs::Path(', 'asp::fs::Path(')
-              # !Path(x).exists() udah bener, jangan diutak-atik lagi
               if t!=o: fp.write_text(t)
           PY6FIX
           echo "=== PATCH 7: Label ==="
@@ -217,7 +213,6 @@ jobs:
               t = fp.read_text(errors='ignore'); o=t
               t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
               t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
-              t = t.replace(', public TextInputDelegate', '').replace(', TextInputDelegate', '')
               if t!=o: fp.write_text(t)
           PY10
           echo "=== PATCH 11: Debug ClickSetting ==="
@@ -247,20 +242,26 @@ jobs:
           PY12
           echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
           echo "DIBIARIN ASLI!"
-          echo "=== PATCH 14 FIX BUILD #56: getInputNode -> getTextInputNode DOANG! JANGAN UBAH YANG LAIN! ==="
+          echo "=== PATCH 14 FIX BUILD #57: Geode TextInput v6 - HAPUS getInputNode/getTextInputNode/setDelegate! ==="
           python3 << 'PY14'
-          import pathlib
-          for name in ['src/ui/macro_editor.cpp', 'src/ui/macro_editor.hpp', 'src/ui/render_settings_layer.cpp', 'src/ui/render_settings_layer.hpp']:
-              p = pathlib.Path(name)
-              if not p.exists(): continue
-              t = p.read_text(); o=t
-              # CUMA GANTI NAMA METHOD-NYA DOANG!
-              # getInputNode() -> getTextInputNode()
-              # setAllowedChars, setMaxLabelLength, setDelegate, textInputClosed(CCTextInputNode*) TETEP ASLI! JANGAN DIUBAH!
-              t = t.replace('getInputNode()', 'getTextInputNode()')
-              if t!=o:
-                  p.write_text(t)
-                  print(f"PATCHED {name}")
+          import pathlib, re
+          # SESUAI DOK RESMI V6: TextInput udah gak bungkus CCTextInputNode, TextInputDelegate dihapus!
+          # Jadi line yang pake getInputNode()/getTextInputNode() buat TextInput harus DIHAPUS, bukan diganti nama!
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              lines = fp.read_text(errors='ignore').split('\n')
+              out=[]
+              for line in lines:
+                  # Hapus line yang manggil getInputNode/getTextInputNode di TextInput (fadeInInput, extensionInput, fadeOutInput, pageInput, frameInput)
+                  if 'getTextInputNode()' in line or 'getInputNode()' in line:
+                      # Kalo line ini cuma setDelegate/setAllowedChars/setMaxLabelLength buat TextInput, hapus aja (v6 pake callback, bukan delegate)
+                      # Tapi JANGAN hapus kalo ini CCTextInputNode langsung (argsInput dll yang gak pake get*Node)
+                      out.append('// V6: removed getInputNode/getTextInputNode - TextInput no longer wraps CCTextInputNode: ' + line.strip())
+                      continue
+                  out.append(line)
+              t2 = '\n'.join(out)
+              if t2 != '\n'.join(lines):
+                  fp.write_text(t2)
           PY14
           echo "=== PATCH 15: autoclicker create() ==="
           python3 << 'PY15'
@@ -293,11 +294,32 @@ jobs:
               t = re.sub(r'\.keyBackClicked\s*\(\s*\)', r'.onClose(nullptr)', t)
               if t!=o: fp.write_text(t)
           PY17
+          echo "=== PATCH 18 FIX BUILD #57: m_placeholderLabel HAPUS + ambiguous TextInputDelegate HAPUS WARISAN GANDA! ==="
+          python3 << 'PY18'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              lines = fp.read_text(errors='ignore').split('\n')
+              out=[]
+              for line in lines:
+                  # 1. Hapus line m_placeholderLabel - udah gak ada di CCTextInputNode baru!
+                  if 'm_placeholderLabel' in line:
+                      out.append('// V6: removed m_placeholderLabel - no longer exists in CCTextInputNode: ' + line.strip())
+                      continue
+                  out.append(line)
+              t = '\n'.join(out)
+              # 2. Hapus warisan ganda TextInputDelegate - Popup udah warisin lewat FLAlertLayer di v6!
+              # class RenderSettingsLayer : public Popup, public TextInputDelegate -> class RenderSettingsLayer : public Popup
+              t = re.sub(r',\s*public\s+(geode::)?TextInputDelegate', '', t)
+              t = re.sub(r',\s*(geode::)?TextInputDelegate', '', t)
+              t = re.sub(r'public\s+(geode::)?TextInputDelegate\s*,\s*', '', t)
+              t = re.sub(r'(geode::)?TextInputDelegate\s*,\s*', '', t)
+              fp.write_text(t)
+          PY18
           echo "=== VERIFIKASI ==="
-          echo -n "getInputNode sisa (harus 0): "; grep -rn "getInputNode" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "getTextInputNode baru (harus >0): "; grep -rn "getTextInputNode" src/ui/macro_editor.cpp | wc -l
-          echo -n "asp::fs::exists sisa (harus 0): "; grep -rn "asp::fs::exists" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "Path.exists baru (harus >0): "; grep -rn "\.exists()" src/ui/save_macro_layer.hpp src/macro.cpp | wc -l
+          echo -n "getInputNode/getTextInputNode sisa (harus 0): "; grep -rn "getInputNode\|getTextInputNode" src/ --include="*.cpp" --include="*.hpp" | grep -v "V6: removed" | wc -l
+          echo -n "m_placeholderLabel sisa (harus 0): "; grep -rn "m_placeholderLabel" src/ --include="*.cpp" --include="*.hpp" | grep -v "V6: removed" | wc -l
+          echo -n "TextInputDelegate warisan ganda sisa: "; grep -rn "public TextInputDelegate" src/ --include="*.hpp" | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V23 - Full Geode 5 ke 6.1 + Fix BUILD #62
+      - name: Unzip + Auto Patch V24 - Full Geode 5 ke 6.1 + Fix BUILD #63
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -89,13 +89,12 @@ jobs:
               t=re.sub(r'geode::Popup<[^>]*>', 'geode::Popup', t); t=re.sub(r'\bPopup<[^>]*>', 'Popup', t)
               if t!=o: fp.write_text(t)
           PYPOP
-          echo "=== PATCH 5: gd:: + layout_mode + main.cpp + GLOBAL PlayLayer::init 3->2 args! ==="
+          echo "=== PATCH 5: gd:: + PlayLayer::init GLOBAL ==="
           python3 << 'PY5'
           import pathlib, re
           for p in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in p.name: continue
               t = p.read_text(errors='ignore'); t2 = t.replace('gd::string', 'std::string').replace('gd::vector', 'std::vector').replace('gd::unordered_map', 'std::unordered_map').replace('gd::map', 'std::map').replace('gd::unordered_set', 'std::unordered_set')
-              # GLOBAL: PlayLayer::init(a,b,c) -> PlayLayer::init(a,b) di SEMUA file!
               t2 = re.sub(r'PlayLayer::init\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'PlayLayer::init(\1, \2)', t2)
               if t != t2: p.write_text(t2)
           p = pathlib.Path('src/main.cpp')
@@ -125,7 +124,7 @@ jobs:
               t = t.replace('asp::fs::Path(asp::fs::Path(', 'asp::fs::Path(')
               if t!=o: fp.write_text(t)
           PY6FIX
-          echo "=== PATCH 7: Label ==="
+          echo "=== PATCH 7: Label + setString() kosong -> setString(\"\") ==="
           python3 << 'PY7'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -137,6 +136,9 @@ jobs:
               t = re.sub(r'->updateLabel\s*\(', '->setString(', t)
               t = re.sub(r'\.updateLabel\s*\(', '.setString(', t)
               t = re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'.setScale(\1)', t)
+              # FIX #63: setString() kosong -> setString("")!
+              t = t.replace('->setString();', '->setString("");')
+              t = t.replace('.setString();', '.setString("");')
               if t!=o: fp.write_text(t)
           PY7
           echo "=== PATCH 8: STATIC_CREATE ==="
@@ -404,38 +406,61 @@ jobs:
               t = t.replace('std::remove(path)', 'std::remove(path.string().c_str())')
               if t!=o: fp.write_text(t)
           PY22
-          echo "=== PATCH 23 FIX BUILD #62: init().c_str() + file::pick listen->then + ifstream Path->string + PlayLayer global! ==="
+          echo "=== PATCH 23 FIX: init().c_str() + file::pick listen->then + ifstream Path->string ==="
           python3 << 'PY23'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              # 1. ret->init(a,b).c_str() -> ret->init(a,b) , init balikin bool, bukan string!
               t = re.sub(r'(\bret\s*->\s*init\s*\([^)]+?\))\s*\.c_str\(\)', r'\1', t)
               t = re.sub(r'(\.init\s*\([^)]+?\))\s*\.c_str\(\)', r'\1', t)
-              # 2. file::pick(...).listen -> .then , Future v6 gak punya listen!
               t = t.replace('.listen([this]', '.then([this]')
               t = re.sub(r'\.listen\s*\(\s*\[this\]', '.then([this]', t)
-              # 3. ifstream/ofstream f(path, ...) dimana path itu asp::fs::Path -> path.string().c_str()
               t = re.sub(r'std::ifstream\s+(\w+)\s*\(\s*path\s*,', r'std::ifstream \1(path.string().c_str(),', t)
               t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*path\s*,', r'std::ofstream \1(path.string().c_str(),', t)
               t = re.sub(r'std::ifstream\s+(\w+)\s*\(\s*pathString\s*,', r'std::ifstream \1(pathString.c_str(),', t)
               t = re.sub(r'std::ofstream\s+(\w+)\s*\(\s*pathString\s*,', r'std::ofstream \1(pathString.c_str(),', t)
-              # 4. PlayLayer::init 3 args -> 2 args (lagi, buat file yang kelewat di PATCH 5!)
               t = re.sub(r'PlayLayer::init\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*[^)]+?\)', r'PlayLayer::init(\1, \2)', t)
               if t!=o: fp.write_text(t)
-          # 5. Benerin lambda file::pick: Result<Path>* -> auto biar cocok sama Result<optional<Path>> v6!
           for fp in list(pathlib.Path('src').rglob('*.cpp')):
               t = fp.read_text(errors='ignore'); o=t
               t = t.replace('[this](Result<asp::fs::Path>* res)', '[this](auto res)')
               t = t.replace('[this](geode::Result<asp::fs::Path>* res)', '[this](auto res)')
               if t!=o: fp.write_text(t)
           PY23
+          echo "=== PATCH 24 FIX BUILD #63: dispatchKeyboardMSG 4 args + init))) -> init)) + file::pick spawn! ==="
+          python3 << 'PY24'
+          import pathlib, re
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              # 1. dispatchKeyboardMSG(a,b,c) -> dispatchKeyboardMSG(a,b,c, 0.0)
+              t = re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+?)\s*,\s*([^,]+?)\s*,\s*([^)]+?)\s*\)', r'dispatchKeyboardMSG(\1, \2, \3, 0.0)', t)
+              # 2. if (ret->init(a,b))) -> if (ret->init(a,b)) , kurung kelebihan 1!
+              t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\s*\)\s*\)', r'if (ret->init(\1))', t)
+              t = re.sub(r'if\s*\(\s*ret->init\s*\(([^)]+?)\)\)\)', r'if (ret->init(\1))', t)
+              # 3. setString() kosong -> setString("") (lagi, buat yang kelewat PATCH 7!)
+              t = t.replace('->setString();', '->setString("");')
+              # 4. file::pick(...).then -> geode::async::spawn(file::pick(...), lambda)
+              # Caranya 2 langkah biar tutupnya }) tetep pas:
+              # file::pick( -> geode::async::spawn(file::pick(
+              # .then([this] -> , [this]
+              # Hasil: geode::async::spawn(file::pick(...), [this](auto res) { ... });
+              # Tutupnya }) sama kayak spawn, jadi gak perlu ubah tutup!
+              if 'file::pick(' in t:
+                  t = t.replace('file::pick(', 'geode::async::spawn(file::pick(')
+                  t = t.replace('.then([this]', ', [this]')
+                  t = re.sub(r'\.then\s*\(\s*\[this\]', ', [this]', t)
+                  # Kalo masih ada .listen yang kelewat PATCH 23, ganti juga!
+                  t = t.replace('.listen([this]', ', [this]')
+                  t = re.sub(r'\.listen\s*\(\s*\[this\]', ', [this]', t)
+              if t!=o: fp.write_text(t)
+          PY24
           echo "=== VERIFIKASI ==="
-          echo -n "init().c_str() sisa (harus 0): "; grep -rn "init.*\.c_str" src/ | wc -l
-          echo -n ".listen([this] sisa (harus 0): "; grep -rn "\.listen(\[this\]" src/ | wc -l
-          echo -n "PlayLayer::init 3 args sisa: "; grep -rn "PlayLayer::init.*,[^,]*," src/ | wc -l
-          echo -n "ifstream f(path sisa: "; grep -rn "ifstream f(path" src/ | wc -l
+          echo -n "dispatchKeyboardMSG 3 args sisa: "; grep -rn "dispatchKeyboardMSG.*false, false)" src/ | wc -l
+          echo -n "init))) sisa: "; grep -rn "init.*)))" src/ | wc -l
+          echo -n "file::pick then/listen sisa: "; grep -rn "file::pick.*\.then\|file::pick.*\.listen" src/ | wc -l
+          echo -n "spawn file::pick baru: "; grep -rn "async::spawn(file::pick" src/ | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

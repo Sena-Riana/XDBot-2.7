@@ -448,56 +448,36 @@ jobs:
                   print(f'fixed PATCH18 in {fp}')
           print('PATCH 18 done')
           PYEOF15
-          echo "=== PATCH 19 BARU: Benerin clickbot.cpp string pecah + jsonData + layout_mode init + CCARRAY_FOREACH ==="
+          echo "=== PATCH 19 FIXED: Benerin clickbot.cpp string pecah + jsonData + layout_mode init ==="
           python3 << 'PYEOF16'
           import pathlib, re
-          # 1. FIX clickbot.cpp - string pecah + jsonData
           p = pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
               t = p.read_text()
               orig = t
-              print('--- CLICKBOT BEFORE ---')
-              for i, l in enumerate(t.splitlines()[:35], 1):
-                  print(f'{i}: {l}')
-              # Gabungin lagi string yang kepecah: fmt::format("default_{  newline  }.mp3"
               t = re.sub(r'fmt::format\s*\(\s*"default_\{\s*\n\s*\}\.mp3"', 'fmt::format("default_{}.mp3"', t)
               t = re.sub(r'fmt::format\s*\(\s*"default_\{[^"]*?\n[^"]*?\.mp3"', 'fmt::format("default_{}.mp3"', t, flags=re.DOTALL)
-              # Kalo masih ada pola pecah: "default_{ di satu baris dan }.mp3 di baris berikut
               lines = t.split('\n')
               new_lines = []
               i = 0
               while i < len(lines):
                   line = lines[i]
-                  if 'fmt::format("default_{' in line and line.strip().endswith('{') or ('fmt::format("default_{' in line and '}.mp3' not in line):
-                      # Cek baris berikutnya ada }.mp3
+                  if 'fmt::format("default_{' in line and '}.mp3' not in line:
                       if i+1 < len(lines) and '}.mp3' in lines[i+1]:
-                          # Ambil argumen dari baris kedua: }.mp3", str);
                           m = re.search(r'\}\.mp3"\s*,\s*([^)]+)\)', lines[i+1])
                           arg = m.group(1) if m else 'str'
-                          # Ganti line jadi lengkap
-                          indent = line[:len(line)-len(line.lstrip())]
-                          # Cari prefix sebelum fmt::format
                           prefix = line.split('fmt::format')[0]
-                          new_lines.append(f'{prefix}fmt::format("default_{{}} .mp3", {arg});'.replace('{{}}', '{}').replace(' .mp3', '.mp3'))
-                          # Tapi ini masih salah, bikin yang bener aja:
-                          new_lines[-1] = f'{prefix}fmt::format("default_{{}}.mp3", {arg});'.replace('{{}}', '{}')
+                          new_lines.append(f'{prefix}fmt::format("default_{{}}.mp3", {arg});'.replace('{{}}', '{}'))
                           i += 2
                           continue
                   new_lines.append(line)
                   i += 1
               t = '\n'.join(new_lines)
-              # Bersihin sisa baris pecah yang kelewat: baris yang cuma '}.mp3", str);'
               t = re.sub(r'^[ \t]*\}\.mp3",\s*[^;]+;\s*\n', '', t, flags=re.MULTILINE)
-              # Fix fmt::format yang masih ada 'default_{' tanpa penutup di baris yang sama
               t = re.sub(r'fmt::format\("default_\{[^"\n]*$', 'fmt::format("default_{}.mp3", str)', t, flags=re.MULTILINE)
-              # Fix jsonData: kalo ada setSavedValue(str, jsonData) tapi jsonData belum didefinisikan di fungsi itu, tambahin definisinya
               if 'setSavedValue(str, jsonData)' in t and 'matjson::Value jsonData = matjson::Serialize' not in t:
                   t = t.replace('g.mod->setSavedValue(str, jsonData);', 'matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData);')
-                  t = t.replace('setSavedValue(str, jsonData);', 'matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData);', 1) if t.count('matjson::Value jsonData =') == 0 else t
-              # Kalo ada 2 definisi jsonData di fungsi yang sama, hapus yang kedua (biar gak redefinition)
-              # Sederhanain: kalo ada 'matjson::Value jsonData' 2x dalam 5 baris, hapus yang kedua
               if t.count('matjson::Value jsonData = matjson::Serialize<ClickSetting>::to_json(setts);') > 1:
-                  # Hapus duplikat kedua dan seterusnya, sisain 1
                   first = True
                   out = []
                   for line in t.split('\n'):
@@ -513,56 +493,72 @@ jobs:
               if t != orig:
                   p.write_text(t)
                   print('clickbot.cpp PATCH19 fixed')
-                  print('--- CLICKBOT AFTER ---')
-                  for i, l in enumerate(t.splitlines()[:35], 1):
-                      print(f'{i}: {l}')
-          # 2. FIX layout_mode.cpp - PlayLayer::init(level) -> PlayLayer::init(level, false)
           p2 = pathlib.Path('src/hacks/layout_mode.cpp')
           if p2.exists():
               t = p2.read_text()
               orig = t
               t = t.replace('PlayLayer::init(level)', 'PlayLayer::init(level, false)')
               t = re.sub(r'PlayLayer::init\s*\(\s*level\s*\)', 'PlayLayer::init(level, false)', t)
-              # Kalo definisinya masih 1 arg, benerin jadi 2 arg
               t = re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*\)', 'bool init(GJGameLevel * level, bool dontCreateObjects)', t)
               if t != orig:
                   p2.write_text(t)
                   print('layout_mode.cpp PATCH19 fixed')
-                  print([l for l in t.splitlines() if 'PlayLayer::init' in l or 'bool init' in l])
-          # 3. FIX semua file: PlayLayer::init 1 arg -> 2 arg
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
               t = re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'PlayLayer::init(\1, false)', t)
-              # Jangan ubah yang udah 2 arg: PlayLayer::init(level, false) jangan jadi PlayLayer::init(level, false, false) - regex di atas cuma 1 arg jadi aman
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PlayLayer::init 1-arg in {fp}')
-          # 4. FIX CCARRAY_FOREACH -> getChildrenExt()
+          print('PATCH 19 done - TANPA CCARRAY_FOREACH, biar PATCH 20 yang handle!')
+          PYEOF16
+          echo "=== PATCH 20 BARU: Benerin CCARRAY_FOREACH + for (auto* child : children) yang salah ==="
+          python3 << 'PYEOF17'
+          import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              # Pola umum: CCARRAY_FOREACH(children, child) { ... } -> for (auto* child : parent->getChildrenExt()) {
-              # Kita ganti macro-nya jadi for loop yang kompatibel: cari baris CCARRAY_FOREACH
-              # Bentuk 1: CCARRAY_FOREACH(children, child)
-              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([a-zA-Z_][a-zA-Z0-9_\.>\-]*)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'for (auto* \2 : \1)', t)
-              # Bentuk 2: CCARRAY_FOREACH_REVERSE
-              t = re.sub(r'CCARRAY_FOREACH_REVERSE\s*\(\s*([a-zA-Z_][a-zA-Z0-9_\.>\-]*)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'for (auto* \2 : \1)', t)
-              # Kalo masih ada CCARRAY_FOREACH sisa, komenin biar gak static_assert
-              if 'CCARRAY_FOREACH' in t:
-                  print(f'MASIH ADA CCARRAY_FOREACH di {fp}:')
-                  for l in t.splitlines():
-                      if 'CCARRAY_FOREACH' in l:
-                          print(f'  {l}')
+              # 1. Sisa CCARRAY_FOREACH yang belum ke-patch -> ubah jadi index loop, BUKAN for-range!
+              # CCARRAY_FOREACH(children, child) { -> for (unsigned int _i=0; _i<children->count(); ++_i) { auto* child = (CCNode*)children->objectAtIndex(_i);
+              def repl_foreach(m):
+                  arr = m.group(1).strip()
+                  var = m.group(2).strip()
+                  return f'for (unsigned int _cc_i = 0; _cc_i < {arr}->count(); ++_cc_i) {{ auto* {var} = static_cast<cocos2d::CCNode*>({arr}->objectAtIndex(_cc_i));'
+              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+?)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', repl_foreach, t)
+              t = re.sub(r'CCARRAY_FOREACH_REVERSE\s*\(\s*([^,]+?)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', repl_foreach, t)
+              # 2. Fix hasil PATCH 19 yang salah: for (auto* child : children) { -> index loop
+              # Ini yang bikin global.cpp:339 error!
+              def repl_for_range(m):
+                  indent = m.group(1)
+                  var = m.group(2).strip()
+                  arr = m.group(3).strip()
+                  # Kalo arr udah getChildrenExt / vector, jangan diubah! Cuma kalo arr == children / CCArray*
+                  if 'getChildrenExt' in arr or 'getChildren' in arr:
+                      return m.group(0)
+                  return f'{indent}for (unsigned int _cc_i = 0; _cc_i < {arr}->count(); ++_cc_i) {{ auto* {var} = static_cast<cocos2d::CCNode*>({arr}->objectAtIndex(_cc_i));'
+              t = re.sub(r'^([ \t]*)for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_\.]*)\)\s*\{', repl_for_range, t, flags=re.MULTILINE)
+              # 3. Kalo arr-nya getChildren() yang return CCArray* -> ubah juga ke getChildrenExt()
+              t = t.replace('for (auto* child : node->getChildren())', 'for (auto* child : node->getChildrenExt())')
+              t = t.replace('for (auto* child : this->getChildren())', 'for (auto* child : this->getChildrenExt())')
               if t != orig:
                   fp.write_text(t)
-                  print(f'fixed CCARRAY_FOREACH in {fp}')
-          print('PATCH 19 done')
-          PYEOF16
+                  print(f'fixed PATCH20 in {fp}')
+                  for l in t.splitlines():
+                      if '_cc_i' in l:
+                          print(f'  {l.strip()}')
+          # Khusus global.cpp: print sekitar line 339 buat mastiin
+          p = pathlib.Path('src/global.cpp')
+          if p.exists():
+              t = p.read_text()
+              lines = t.splitlines()
+              for i in range(max(0,330), min(len(lines),350)):
+                  print(f'global.cpp {i+1}: {lines[i]}')
+          print('PATCH 20 done')
+          PYEOF17
           ls -la
 
       - name: Build Android32

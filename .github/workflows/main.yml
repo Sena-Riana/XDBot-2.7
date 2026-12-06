@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V14 - Full Geode 5 ke 6.1 + Fix BUILD #53
+      - name: Unzip + Auto Patch V15 - Full Geode 5 ke 6.1 + Fix BUILD #54
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -252,23 +252,26 @@ jobs:
               t2 = re.sub(r'(::create\s*\(\s*[^,()]+)\s*\)', r'\1, this, nullptr)', t)
               if t!=t2: p.write_text(t2)
           PY15
-          echo "=== PATCH 16 FIX BUILD #53: CCARRAY_FOREACH -> CCArrayExt ==="
+          echo "=== PATCH 16 FIX BUILD #54: CCARRAY_FOREACH -> CCArrayExt (DIBENERIN, 1x JALAN DOANG!) ==="
           python3 << 'PY16'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o = t
-              t = re.sub(r'\n[ \t]*CCObject\s*\*\s*(\w+)\s*;\s*\n([ \t]*)CCARRAY_FOREACH\s*\(', r'\n\2for (auto \1 : CCArrayExt<CCObject*>(', t)
-              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+)\s*,\s*([^\)]+)\s*\)\s*\{', r'for (auto \2 : CCArrayExt<CCObject*>(\1)) {', t)
+              # SATU REGEX DOANG, langsung ganti full 2 baris jadi 1 baris!
+              # CCObject* child; + CCARRAY_FOREACH(children, child) { -> for (auto child : CCArrayExt<CCObject*>(children)) {
+              t = re.sub(r'CCObject\s*\*\s*(\w+)\s*;\s*CCARRAY_FOREACH\s*\(\s*([^,]+?)\s*,\s*\1\s*\)\s*\{', r'for (auto \1 : CCArrayExt<CCObject*>(\2)) {', t)
+              # Sisa yang gak ada CCObject* di atasnya (pola sendiri):
+              # CCARRAY_FOREACH(arr, obj) { -> for (auto obj : CCArrayExt<CCObject*>(arr)) {
+              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+?)\s*,\s*([^\)]+?)\s*\)\s*\{', r'for (auto \2 : CCArrayExt<CCObject*>(\1)) {', t)
               if t != o:
                   fp.write_text(t)
                   print(f"PATCHED CCARRAY_FOREACH {fp}")
           PY16
           echo "=== VERIFIKASI ==="
-          echo -n "CCARRAY_FOREACH sisa (harus 0): "; grep -rn "CCARRAY_FOREACH" src/ --include="*.cpp" --include="*.hpp" | grep -v "CCArrayExt" | wc -l
+          echo -n "CCARRAY_FOREACH sisa (harus 0): "; grep -rn "CCARRAY_FOREACH" src/ --include="*.cpp" --include="*.hpp" | wc -l
           echo -n "CCArrayExt baru (harus >0): "; grep -rn "CCArrayExt" src/ui/macro_editor.cpp src/ui/render_settings_layer.cpp | wc -l
-          echo -n "CCTextInputDelegate dobel (harus 0): "; grep -rn "CCTextInputDelegate" src/ui/render_settings_layer.hpp | wc -l
-          echo -n "Serialize ClickSetting masih ada (harus >0): "; grep -rn "Serialize<ClickSetting>" src/hacks/clickbot.hpp | wc -l
+          echo -n "CCArrayExt yang salah (ada koma di dalem, harus 0): "; grep -rn "CCArrayExt<CCObject\*>(.*,.*)" src/ui/macro_editor.cpp src/ui/render_settings_layer.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V16 - Full Geode 5 ke 6.1 + Fix BUILD #55
+      - name: Unzip + Auto Patch V17 - Full Geode 5 ke 6.1 + Fix BUILD #56
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -113,7 +113,7 @@ jobs:
               t = t.replace('if (!PlayLayer::init(level, b1, b2)) return false;', 'if (!PlayLayer::init(level, dontCreateObjects)) return false;')
               p.write_text(t)
           PY5
-          echo "=== PATCH 6 FIX: clickbot + exists(Path) SEMUA FILE ==="
+          echo "=== PATCH 6 FIX BUILD #56: exists -> Path.exists() (BUKAN exists(Path)!) ==="
           python3 << 'PY6FIX'
           import pathlib, re
           p = pathlib.Path('src/hacks/clickbot.cpp')
@@ -121,18 +121,16 @@ jobs:
               t = p.read_text()
               t = t.replace('fmt::format("default_{", str)', 'fmt::format("default_{}.mp3", str)')
               p.write_text(t)
-          p = pathlib.Path('src/macro.cpp')
-          if p.exists():
-              t = p.read_text()
-              t = t.replace('while (asp::fs::exists(path + extension)) {', 'while (asp::fs::exists(asp::fs::Path(path + extension))) {')
-              p.write_text(t)
-          # Fix exists(string) di semua file: exists(path) -> exists(Path(path)), kecuali yang udah Path
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              t = re.sub(r'asp::fs::exists\s*\(\s*(?!asp::fs::Path)([a-zA-Z_][a-zA-Z0-9_\.\+\-\>\(\) ]*?)\s*\)', r'asp::fs::exists(asp::fs::Path(\1))', t)
-              # Balikin yang ke-double: Path(Path(x)) -> Path(x)
+              # asp::fs::exists(X) -> asp::fs::Path(X).exists()
+              # asp::fs::exists(asp::fs::Path(X)) -> asp::fs::Path(X).exists()
+              t = re.sub(r'asp::fs::exists\s*\(\s*asp::fs::Path\s*\(\s*(.+?)\s*\)\s*\)', r'asp::fs::Path(\1).exists()', t)
+              t = re.sub(r'asp::fs::exists\s*\(\s*(?!asp::fs::Path)(.+?)\s*\)', r'asp::fs::Path(\1).exists()', t)
+              # Balikin yang ke-double: Path(Path(x)).exists() -> Path(x).exists()
               t = t.replace('asp::fs::Path(asp::fs::Path(', 'asp::fs::Path(')
+              # !Path(x).exists() udah bener, jangan diutak-atik lagi
               if t!=o: fp.write_text(t)
           PY6FIX
           echo "=== PATCH 7: Label ==="
@@ -249,28 +247,17 @@ jobs:
           PY12
           echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
           echo "DIBIARIN ASLI!"
-          echo "=== PATCH 14 FIX BUILD #55: macro_editor getInputNode -> cara 6.1 YANG BENER! ==="
+          echo "=== PATCH 14 FIX BUILD #56: getInputNode -> getTextInputNode DOANG! JANGAN UBAH YANG LAIN! ==="
           python3 << 'PY14'
-          import pathlib, re
-          for name in ['src/ui/macro_editor.cpp', 'src/ui/macro_editor.hpp']:
+          import pathlib
+          for name in ['src/ui/macro_editor.cpp', 'src/ui/macro_editor.hpp', 'src/ui/render_settings_layer.cpp', 'src/ui/render_settings_layer.hpp']:
               p = pathlib.Path(name)
               if not p.exists(): continue
               t = p.read_text(); o=t
-              # Geode 6.1: TextInput udah langsung punya method-nya, gak perlu getInputNode()!
-              # pageInput->getInputNode()->setAllowedChars("...") -> pageInput->setFilter("...")
-              t = re.sub(r'(\w+)->getInputNode\(\)->setAllowedChars\s*\(', r'\1->setFilter(', t)
-              # pageInput->getInputNode()->setMaxLabelLength(5) -> pageInput->setMaxLength(5)
-              t = re.sub(r'(\w+)->getInputNode\(\)->setMaxLabelLength\s*\(', r'\1->setMaxLength(', t)
-              # pageInput->getInputNode()->setDelegate(this) -> pageInput->setDelegate(this)
-              t = re.sub(r'(\w+)->getInputNode\(\)->setDelegate\s*\(', r'\1->setDelegate(', t)
-              # Bandingin input: if (input == pageInput->getInputNode()) -> if (input == pageInput)
-              t = re.sub(r'(\w+)->getInputNode\(\)', r'\1', t)
-              # Sisa getInputNode() lain yang kelewat, hapus aja -> langsung TextInput-nya
-              t = t.replace('->getInputNode()', '').replace('.getInputNode()', '')
-              # textInputClosed(CCTextInputNode*) -> textInputClosed(TextInput*) biar cocok sama 6.1
-              t = t.replace('textInputClosed(cocos2d::CCTextInputNode*', 'textInputClosed(geode::TextInput*')
-              t = t.replace('textInputClosed(CCTextInputNode*', 'textInputClosed(geode::TextInput*')
-              t = t.replace('CCTextInputNode* input', 'geode::TextInput* input')
+              # CUMA GANTI NAMA METHOD-NYA DOANG!
+              # getInputNode() -> getTextInputNode()
+              # setAllowedChars, setMaxLabelLength, setDelegate, textInputClosed(CCTextInputNode*) TETEP ASLI! JANGAN DIUBAH!
+              t = t.replace('getInputNode()', 'getTextInputNode()')
               if t!=o:
                   p.write_text(t)
                   print(f"PATCHED {name}")
@@ -302,15 +289,15 @@ jobs:
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
-              # layer->keyBackClicked() -> layer->onClose(nullptr)
               t = re.sub(r'->keyBackClicked\s*\(\s*\)', r'->onClose(nullptr)', t)
               t = re.sub(r'\.keyBackClicked\s*\(\s*\)', r'.onClose(nullptr)', t)
               if t!=o: fp.write_text(t)
           PY17
           echo "=== VERIFIKASI ==="
           echo -n "getInputNode sisa (harus 0): "; grep -rn "getInputNode" src/ --include="*.cpp" --include="*.hpp" | wc -l
-          echo -n "keyBackClicked sisa (harus 0): "; grep -rn "keyBackClicked" src/ --include="*.cpp" --include="*.hpp" | grep -v "onClose" | wc -l
-          echo -n "CCARRAY_FOREACH sisa (harus 0): "; grep -rn "CCARRAY_FOREACH" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "getTextInputNode baru (harus >0): "; grep -rn "getTextInputNode" src/ui/macro_editor.cpp | wc -l
+          echo -n "asp::fs::exists sisa (harus 0): "; grep -rn "asp::fs::exists" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "Path.exists baru (harus >0): "; grep -rn "\.exists()" src/ui/save_macro_layer.hpp src/macro.cpp | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

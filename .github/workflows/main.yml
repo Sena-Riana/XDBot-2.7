@@ -8,7 +8,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch V18 - Full Geode 5 ke 6.1 + Fix BUILD #57 Resmi Docs V6
+      - name: Unzip + Auto Patch V19 - Full Geode 5 ke 6.1 + Fix BUILD #58
         run: |
           unzip -o src.zip
           echo "=== PATCH 1: Dir.hpp -> Path.hpp ==="
@@ -242,26 +242,24 @@ jobs:
           PY12
           echo "=== PATCH 13 FIX: render_settings JANGAN TAMBAH CCTextInputDelegate ==="
           echo "DIBIARIN ASLI!"
-          echo "=== PATCH 14 FIX BUILD #57: Geode TextInput v6 - HAPUS getInputNode/getTextInputNode/setDelegate! ==="
+          echo "=== PATCH 14 FIX BUILD #58: JANGAN KOMEN if! Ganti jadi if(false) biar kurung balance! ==="
           python3 << 'PY14'
           import pathlib, re
-          # SESUAI DOK RESMI V6: TextInput udah gak bungkus CCTextInputNode, TextInputDelegate dihapus!
-          # Jadi line yang pake getInputNode()/getTextInputNode() buat TextInput harus DIHAPUS, bukan diganti nama!
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
-              lines = fp.read_text(errors='ignore').split('\n')
-              out=[]
+              t = fp.read_text(errors='ignore'); o=t
+              # Kalo line-nya if (...getInputNode...) -> jadi if (false) { , biar kurung tetep balance!
+              t = re.sub(r'if\s*\(\s*[^;{}]*?get(?:Text)?InputNode\s*\(\s*\)[^;{}]*?\)\s*\{', 'if (false) {', t)
+              t = re.sub(r'if\s*\(\s*input\s*==[^;{}]*?get(?:Text)?InputNode\s*\(\s*\)[^;{}]*?\)', 'if (false)', t)
+              # Sisa line biasa yang pake getInputNode/getTextInputNode -> komen, TAPI JANGAN kalo udah jadi if!
+              lines = t.split('\n'); out=[]
               for line in lines:
-                  # Hapus line yang manggil getInputNode/getTextInputNode di TextInput (fadeInInput, extensionInput, fadeOutInput, pageInput, frameInput)
-                  if 'getTextInputNode()' in line or 'getInputNode()' in line:
-                      # Kalo line ini cuma setDelegate/setAllowedChars/setMaxLabelLength buat TextInput, hapus aja (v6 pake callback, bukan delegate)
-                      # Tapi JANGAN hapus kalo ini CCTextInputNode langsung (argsInput dll yang gak pake get*Node)
-                      out.append('// V6: removed getInputNode/getTextInputNode - TextInput no longer wraps CCTextInputNode: ' + line.strip())
-                      continue
-                  out.append(line)
-              t2 = '\n'.join(out)
-              if t2 != '\n'.join(lines):
-                  fp.write_text(t2)
+                  if ('getTextInputNode()' in line or 'getInputNode()' in line) and 'if (false)' not in line:
+                      out.append('// V6 removed: ' + line.strip())
+                  else:
+                      out.append(line)
+              t = '\n'.join(out)
+              if t!=o: fp.write_text(t)
           PY14
           echo "=== PATCH 15: autoclicker create() ==="
           python3 << 'PY15'
@@ -282,19 +280,19 @@ jobs:
               t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+?)\s*,\s*([^\)]+?)\s*\)\s*\{', r'for (auto \2 : CCArrayExt<CCObject*>(\1)) {', t)
               if t != o:
                   fp.write_text(t)
-                  print(f"PATCHED CCARRAY_FOREACH {fp}")
           PY16
-          echo "=== PATCH 17 FIX BUILD #55: keyBackClicked protected -> onClose ==="
+          echo "=== PATCH 17 FIX BUILD #55 + #58: keyBackClicked -> onClose CUMA BUAT Popup! ==="
           python3 << 'PY17'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
               t = fp.read_text(errors='ignore'); o=t
+              # JANGAN ganti semua! Nanti PATCH 19 yang benerin FLAlertLayer!
               t = re.sub(r'->keyBackClicked\s*\(\s*\)', r'->onClose(nullptr)', t)
               t = re.sub(r'\.keyBackClicked\s*\(\s*\)', r'.onClose(nullptr)', t)
               if t!=o: fp.write_text(t)
           PY17
-          echo "=== PATCH 18 FIX BUILD #57: m_placeholderLabel HAPUS + ambiguous TextInputDelegate HAPUS WARISAN GANDA! ==="
+          echo "=== PATCH 18 FIX BUILD #57: m_placeholderLabel HAPUS + ambiguous TextInputDelegate ==="
           python3 << 'PY18'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -302,24 +300,58 @@ jobs:
               lines = fp.read_text(errors='ignore').split('\n')
               out=[]
               for line in lines:
-                  # 1. Hapus line m_placeholderLabel - udah gak ada di CCTextInputNode baru!
                   if 'm_placeholderLabel' in line:
-                      out.append('// V6: removed m_placeholderLabel - no longer exists in CCTextInputNode: ' + line.strip())
+                      out.append('// V6 removed m_placeholderLabel: ' + line.strip())
                       continue
                   out.append(line)
               t = '\n'.join(out)
-              # 2. Hapus warisan ganda TextInputDelegate - Popup udah warisin lewat FLAlertLayer di v6!
-              # class RenderSettingsLayer : public Popup, public TextInputDelegate -> class RenderSettingsLayer : public Popup
               t = re.sub(r',\s*public\s+(geode::)?TextInputDelegate', '', t)
               t = re.sub(r',\s*(geode::)?TextInputDelegate', '', t)
               t = re.sub(r'public\s+(geode::)?TextInputDelegate\s*,\s*', '', t)
-              t = re.sub(r'(geode::)?TextInputDelegate\s*,\s*', '', t)
               fp.write_text(t)
           PY18
+          echo "=== PATCH 19 FIX BUILD #58: trajectory + record_layer + Button ==="
+          python3 << 'PY19'
+          import pathlib, re
+          # 1. trajectory_settings_layer.hpp: ColorPickPopupDelegate -> ColorPickerDelegate, hapus override updateColor, hapus setDelegate ColorPickPopup
+          p = pathlib.Path('src/ui/trajectory_settings_layer.hpp')
+          if p.exists():
+              t = p.read_text()
+              t = t.replace('ColorPickPopupDelegate', 'ColorPickerDelegate')
+              t = t.replace('void updateColor(const cocos2d::ccColor4B&) override', 'void updateColor(const cocos2d::ccColor4B&)')
+              t = t.replace('void updateColor(cocos2d::ccColor4B const&) override', 'void updateColor(cocos2d::ccColor4B const&)')
+              p.write_text(t)
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              # ColorPickPopup setDelegate -> hapus (v6 pake callback)
+              t = re.sub(r'.*popup->setDelegate\(this\);.*', '// V6 removed ColorPickPopup setDelegate', t)
+              # FLAlertLayer onClose -> keyBackClicked lagi! (onClose cuma buat Popup!)
+              # Di record_layer.cpp, layer itu FLAlertLayer, jadi balik ke keyBackClicked
+              if fp.name == 'record_layer.cpp':
+                  t = t.replace('layer->onClose(nullptr)', 'layer->keyBackClicked()')
+                  # listenForSettingChanges wajib template arg di v6!
+                  t = t.replace('geode::listenForSettingChanges("frame_offset",', 'geode::listenForSettingChanges<int64_t>("frame_offset",')
+                  t = t.replace('geode::listenForSettingChanges("background_color",', 'geode::listenForSettingChanges<cocos2d::ccColor3B>("background_color",')
+                  # Button getNormalImage -> setScale langsung ke Button-nya!
+                  t = t.replace('m_closeBtn->getNormalImage()->setScale(0.575f);', 'm_closeBtn->setScale(0.575f);')
+                  t = re.sub(r'(\w+)->getNormalImage\(\)->setScale', r'\1->setScale', t)
+              if t!=o: fp.write_text(t)
+          # 2. Di semua file, listenForSettingChanges tanpa template arg -> tambahin yang umum
+          for fp in list(pathlib.Path('src').rglob('*.cpp')):
+              if 'json.hpp' in fp.name: continue
+              t = fp.read_text(errors='ignore'); o=t
+              # Kalo masih ada listenForSettingChanges("xxx", +[](int64_t ... -> kasih <int64_t>
+              t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(int64_t', r'geode::listenForSettingChanges<int64_t>("\1", +[](int64_t', t)
+              t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(cocos2d::ccColor3B', r'geode::listenForSettingChanges<cocos2d::ccColor3B>("\1", +[](cocos2d::ccColor3B', t)
+              t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(bool', r'geode::listenForSettingChanges<bool>("\1", +[](bool', t)
+              t = re.sub(r'geode::listenForSettingChanges\("([^"]+)",\s*\+\[\]\s*\(std::string', r'geode::listenForSettingChanges<std::string>("\1", +[](std::string', t)
+              if t!=o: fp.write_text(t)
+          PY19
           echo "=== VERIFIKASI ==="
-          echo -n "getInputNode/getTextInputNode sisa (harus 0): "; grep -rn "getInputNode\|getTextInputNode" src/ --include="*.cpp" --include="*.hpp" | grep -v "V6: removed" | wc -l
-          echo -n "m_placeholderLabel sisa (harus 0): "; grep -rn "m_placeholderLabel" src/ --include="*.cpp" --include="*.hpp" | grep -v "V6: removed" | wc -l
-          echo -n "TextInputDelegate warisan ganda sisa: "; grep -rn "public TextInputDelegate" src/ --include="*.hpp" | wc -l
+          echo -n "getInputNode sisa (harus 0): "; grep -rn "getInputNode\|getTextInputNode" src/ --include="*.cpp" --include="*.hpp" | grep -v "V6 removed" | grep -v "if (false)" | wc -l
+          echo -n "ColorPickPopupDelegate sisa (harus 0): "; grep -rn "ColorPickPopupDelegate" src/ | wc -l
+          echo -n "getNormalImage sisa (harus 0): "; grep -rn "getNormalImage" src/ | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:

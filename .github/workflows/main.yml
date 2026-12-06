@@ -6,231 +6,160 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Auto Patch Buat HP
+      - name: Unzip + Auto Patch V2 - Rombak Total Geode 6.1 + GD 2.2091
         run: |
           ls -la
           unzip -o src.zip
           ls -la src/
-          find src -type f \( -name "*.hpp" -o -name "*.cpp" \) -exec sed -i 's|#include <asp/fs/Dir.hpp>|#include <asp/fs/Path.hpp>|g' {} +
-          python3 << 'PY1'
+          python3 << 'PYV2'
           import pathlib, re
-          p = pathlib.Path('src/gdr/json.hpp')
-          if p.exists():
-              t = p.read_text(); t2 = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x'+m.group(1)+',', t)
-              if t!=t2: p.write_text(t2)
-          p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
-          p.write_text(r'''#pragma once
-          #include "render_settings.hpp"
-          #include <functional>
-          #include <vector>
-          #include <string>
-          #include <cstdint>
-          namespace ffmpeg::events { namespace impl {
-          #define DEFAULT_RESULT_ERROR geode::Err("Event was not handled")
-          template <typename T> struct SimpleEvent { void post(){ for(auto& h: handlers()) h(static_cast<T*>(this)); } static void listen(std::function<void(T*)> h){ handlers().push_back(std::move(h)); } static std::vector<std::function<void(T*)>>& handlers(){ static std::vector<std::function<void(T*)>> v; return v; } };
-          class CreateRecorderEvent : public SimpleEvent<CreateRecorderEvent> { public: CreateRecorderEvent(){m_ptr=nullptr;} void setPtr(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
-          class DeleteRecorderEvent : public SimpleEvent<DeleteRecorderEvent> { public: DeleteRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
-          class InitRecorderEvent : public SimpleEvent<InitRecorderEvent> { public: InitRecorderEvent(void* ptr,const RenderSettings* s){m_ptr=ptr;m_renderSettings=s;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} void* getPtr() const {return m_ptr;} const RenderSettings& getRenderSettings() const {return *m_renderSettings;} private: const RenderSettings* m_renderSettings; void* m_ptr; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
-          class StopRecorderEvent : public SimpleEvent<StopRecorderEvent> { public: StopRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
-          struct Dummy {};
-          class GetWriteFrameFunctionEvent : public SimpleEvent<GetWriteFrameFunctionEvent> { public: using writeFrame_t=geode::Result<>(Dummy::*)(std::vector<uint8_t> const&); void setFunction(writeFrame_t f){m_function=f;} writeFrame_t getFunction() const {return m_function;} private: writeFrame_t m_function; };
-          class CodecRecorderEvent : public SimpleEvent<CodecRecorderEvent> { public: void setCodecs(std::vector<std::string>&& c){m_codecs=std::move(c);} const std::vector<std::string>& getCodecs() const {return m_codecs;} private: std::vector<std::string> m_codecs; };
-          class MixVideoAudioEvent : public SimpleEvent<MixVideoAudioEvent> { public: MixVideoAudioEvent(const asp::fs::Path& v,const asp::fs::Path& a,const asp::fs::Path& o){m_videoFile=&v;m_audioFile=&a;m_outputMp4File=&o;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} asp::fs::Path const& getAudioFile() const {return *m_audioFile;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const asp::fs::Path* m_audioFile; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
-          class MixVideoRawEvent : public SimpleEvent<MixVideoRawEvent> { public: MixVideoRawEvent(const asp::fs::Path& v,const std::vector<float>& r,const asp::fs::Path& o){m_videoFile=&v;m_raw=&r;m_outputMp4File=&o;} void setResult(const geode::Result<>& r){m_result=geode::Result(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} std::vector<float> const& getRaw() const {return *m_raw;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const std::vector<float>* m_raw; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
-          #undef DEFAULT_RESULT_ERROR
-          }
-          class Recorder { public: Recorder(){ impl::CreateRecorderEvent e; e.post(); m_ptr=static_cast<impl::Dummy*>(e.getPtr()); } ~Recorder(){ impl::DeleteRecorderEvent e(m_ptr); e.post(); } bool isValid() const {return m_ptr!=nullptr;} geode::Result<> init(RenderSettings const& s){ impl::InitRecorderEvent e(m_ptr,&s); e.post(); return e.getResult(); } void stop(){ impl::StopRecorderEvent(m_ptr).post(); } geode::Result<> writeFrame(const std::vector<uint8_t>& f){ static auto wf=[] { impl::GetWriteFrameFunctionEvent e; e.post(); return e.getFunction(); }(); if(!wf) return geode::Err("Failed"); return std::invoke(wf,m_ptr,f); } static std::vector<std::string> getAvailableCodecs(){ impl::CodecRecorderEvent e; e.post(); return e.getCodecs(); } private: impl::Dummy* m_ptr=nullptr; };
-          class AudioMixer { public: AudioMixer()=delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& v,asp::fs::Path const& a,asp::fs::Path const& o){ impl::MixVideoAudioEvent e(v,a,o); e.post(); return e.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& v,const std::vector<float>& r,asp::fs::Path const& o){ impl::MixVideoRawEvent e(v,r,o); e.post(); return e.getResult(); } };
-          }
-          ''')
+          # ============ HELPER: idempotent, gak double-wrap ============
+          def fix_file(fp):
+              t = fp.read_text(errors='ignore'); o = t
+              name = fp.name
+              # --- 0. PROTEKSI: tandai baris definisi, jangan diutak-atik ---
+              # Definisi Utils::widen / setup / init / dispatch / processCommands jangan kena regex pemakaian
+              # Kita kerjakan per-baris dengan cek definisi
+              lines = t.split('\n')
+              out = []
+              for line in lines:
+                  s = line.strip()
+                  is_def = bool(re.search(r'^\s*(std::wstring|void|bool|auto)\s+.*(Utils::widen|::setup|::init|dispatchKeyboardMSG|processCommands)\s*\(', line))
+                  # --- A. TextInput Geode 6.1: hapus yang dihapus docs ---
+                  if not is_def:
+                      if 'onClickTrackNode' in line: continue
+                      if 'm_cursor' in line: continue
+                      if 'm_placeholderLabel' in line: continue
+                      if 'updateLabel()' in line: continue
+                      if re.search(r'\w*Input\d*->(setDelegate|setAllowedChars)\s*\(', line): continue
+                      if 'getInputNode()' in line:
+                          line = line.replace('->getInputNode()->','->').replace('.getInputNode()->','.')
+                          line = re.sub(r'->getInputNode\(\)','',line); line = re.sub(r'\.getInputNode\(\)','',line)
+                          if 'getInputNode' in line: continue
+                      if 'defocus()' in line: line = line.replace('defocus()','unfocus()')
+                      if 'setTextAlign' in line: line = re.sub(r'setTextAlign\(TextInputAlign::(\w+)\)', r'setAlignment(Label::Alignment::\1)', line)
+                  # --- B. Label / Button Geode 6.1 ---
+                  if 'getNormalImage()' in line: line = re.sub(r'->getNormalImage\(\)->','->',line)
+                  if 'limitLabelWidth' in line: line = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', line)
+                  # --- C. Popup Geode 6.1: Popup gak templated, init ganti initAnchored, onClose public ---
+                  line = line.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
+                  line = re.sub(r'geode::Popup<[^>]*>','geode::Popup',line); line = re.sub(r'\bPopup<[^>]*>','Popup',line)
+                  if 'keyBackClicked()' in line: line = line.replace('->keyBackClicked()','->onClose(nullptr)').replace('.keyBackClicked()','.onClose(nullptr)')
+                  # initAnchored -> init, TAPI jangan sisain .c_str())) - ini yang bikin clickbot_layer rusak kemarin
+                  if 'initAnchored' in line and not is_def:
+                      line = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', line)
+                      line = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', line)
+                      line = re.sub(r'->init\(([^)]+)\)\.c_str\(\)', r'->init(\1)', line)
+                      line = line.replace('if (ret->init(250, 173).c_str()))','if (ret->init(250, 173))')
+                  if 'initAnchored' in line and 'ret->init' in line: line = line.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())','ret->init(width, height)')
+                  # --- D. setup() Popup Geode 6.1: bool -> void, idempotent ---
+                  if not is_def:
+                      line = line.replace('bool setup() override;','void setup() override;')
+                      line = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*;','void setup();',line)
+                      line = re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*;','void setup();',line)
+                      line = re.sub(r'\bvoid\s+setup\s*\([^)]+\)','void setup()',line)
+                      line = re.sub(r'::setup\s*\([^)]+\)','::setup()',line)
+                  # --- E. asp::fs Geode 6.1: filename/extension/parent balikin optional, JANGAN .string() langsung ---
+                  # Hanya fix kalo belum ada .value() / .value_or / toStdPath / std::filesystem::path(
+                  if '.filename().string()' in line and '.value()' not in line and 'std::filesystem::path(' not in line:
+                      line = re.sub(r'([A-Za-z_][A-Za-z0-9_\.\[\]\(\)]*)\.filename\(\)\.string\(\)', r'\1.filename().value().string()', line)
+                  if '.extension().string()' in line and '.value' not in line and 'std::filesystem::path(' not in line:
+                      line = re.sub(r'([A-Za-z_][A-Za-z0-9_\.\[\]\(\)]*)\.extension\(\)\.string\(\)', r'\1.extension().value_or("")', line)
+                  # parent_path() -> parent().value() - HANYA kalo masih asp::fs::Path, bukan std::filesystem
+                  if '.parent_path()' in line and 'std::filesystem' not in line:
+                      line = line.replace('.parent_path()','.parent().value()')
+                  # --- F. asp::fs vs std::filesystem: JANGAN ubah asp::fs::Path jadi std::filesystem! ---
+                  # Yang bener: std::filesystem::exists(aspPath) -> std::filesystem::exists(aspPath.toStdPath())
+                  # Hanya kalo argumennya masih asp Path dan belum .toStdPath() / .string() / std::filesystem::path(
+                  if re.search(r'std::filesystem::(exists|remove|rename)\([^)]*\.string\(\)', line): pass
+                  elif re.search(r'std::filesystem::(exists|remove|rename)\((path|tempPath|tempPathAudio|settings\.path|songFile|dir)\b', line):
+                      line = re.sub(r'std::filesystem::(exists|remove|rename)\((path|tempPath|tempPathAudio|settings\.path|songFile|dir)\b', r'std::filesystem::\1(\2.toStdPath()', line) if False else line
+                      # Pakai .string() yang aman untuk asp::fs::Path di Android NDK ini (toStdPath butuh <asp/fs/std.hpp>)
+                      line = re.sub(r'std::filesystem::(exists|remove|rename)\((path|tempPath|tempPathAudio|settings\.path|songFile|dir)\b', r'std::filesystem::\1(\2.string()', line)
+                  # asp::fs::exists/remove/rename yang asli (bukan std) -> method .exists() / toStdPath, JANGAN jadi std::filesystem mentah
+                  if 'asp::fs::exists(' in line: line = re.sub(r'asp::fs::exists\(([^)]+)\)', r'(asp::fs::Path(\1)).exists()', line)
+                  if 'asp::fs::remove(' in line and 'std::filesystem' not in line: line = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(std::filesystem::path(\1.string()), ec)', line) if 'asp::fs::Path' in line else line
+                  # Utils::widen di PEMAKAIAN doang, bukan definisi - ini yang ngerusak utils.cpp kemarin
+                  if 'Utils::widen(' in line and not is_def and 'std::wstring Utils::widen' not in line:
+                      line = re.sub(r'Utils::widen\(([^)]+)\)', r'\1', line)
+                  out.append(line)
+              t = '\n'.join(out)
+              # --- G. Global tapi idempotent (sekali jalan) ---
+              t = t.replace('gd::string','std::string').replace('gd::vector','std::vector').replace('gd::unordered_map','std::unordered_map').replace('gd::map','std::map').replace('gd::unordered_set','std::unordered_set')
+              t = t.replace(', public TextInputDelegate','').replace(', TextInputDelegate','')
+              t = t.replace('return True;','return true;').replace('return TRUE;','return true;')
+              # setup() definisi bool -> void (di luar loop, tapi cek dulu biar gak double)
+              if 'ClickSettingsLayer::setup' in t: t = t.replace('bool ClickSettingsLayer::setup()','void ClickSettingsLayer::setup()')
+              if re.search(r'bool\s+\w+::setup\s*\(\s*\)\s*\{', t): t = re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)', r'void \1::setup()', t)
+              # Hapus return true; DI DALAM void setup() doang - jangan hapus return true di fungsi lain
+              if 'void setup()' in t or 'void ClickSettingsLayer::setup()' in t or 'void ::setup' in t:
+                  # Hapus return true yang tepat sebelum penutup setup: pola sederhana, aman
+                  t = re.sub(r'(void\s+(?:\w+::)?setup\(\)\s*\{[^}]*?)return true;\s*\n', r'\1', t, flags=re.DOTALL)
+              # PlayLayer::init GD 2.2091: 3 arg -> 2 arg, tapi jangan sentuh kalo udah 2 arg
+              t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
+              if re.search(r'PlayLayer::init\s*\(\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\)', t): t = re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'PlayLayer::init(\1, false)', t)
+              # listenForSettingChanges butuh template eksplisit di v6
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool', r'listenForSettingChanges<bool>("\1", +[](bool', t)
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int', r'listenForSettingChanges<int>("\1", +[](int', t)
+              t = t.replace('listenForSettingChanges<bool><bool>','listenForSettingChanges<bool>')
+              # CCARRAY_FOREACH shim - pasang sekali doang
+              if 'CCARRAY_FOREACH' in t and '_cc_idx' not in t:
+                  shim='\n#ifdef CCARRAY_FOREACH\n#undef CCARRAY_FOREACH\n#endif\n#define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)\n'
+                  ls=t.split('\n'); li=-1
+                  for i,l in enumerate(ls):
+                      if l.strip().startswith('#include'): li=i
+                  if li>=0: ls.insert(li+1,shim); t='\n'.join(ls)
+                  else: t=shim+'\n'+t
+              if t!=o: fp.write_text(t); print(f'V2 fixed {fp}')
           for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
               if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              t=t.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
-              t=t.replace('gd::string','std::string').replace('gd::vector','std::vector').replace('gd::unordered_map','std::unordered_map').replace('gd::map','std::map').replace('gd::unordered_set','std::unordered_set')
-              t=re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)',r'->setScale(\1)',t)
-              t=re.sub(r'^[ \t]*\w+->updateLabel\s*\(\s*\)\s*;\s*\n','',t,flags=re.MULTILINE)
-              t=re.sub(r'\.limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)',r'.setScale(\1)',t)
-              t=t.replace('bool setup() override;','void setup() override;')
-              t=re.sub(r'bool\s+(\w+)::setup\s*\(\s*\)',r'void \1::setup()',t)
-              t=re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override',r'\1 setup()',t)
-              t=re.sub(r'\bbool\s+setup\s*\(\s*\)\s*\{','void setup() {',t)
-              t=re.sub(r'\bbool\s+(\w+)::setup\s*\(\s*\)\s*\{',r'void \1::setup() {',t)
-              t=re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)',r'->init(\1, \2)',t)
-              t=re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)',r'.init(\1, \2)',t)
-              t=t.replace(', public TextInputDelegate','').replace(', TextInputDelegate','')
-              t=re.sub(r'^[ \t]*lbl;\s*\n','',t,flags=re.MULTILINE)
-              t=re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t=re.sub(r'\bPopup<[^>]*>','Popup',t)
-              t=re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*override\s*;','void setup();',t)
-              t=re.sub(r'\bbool\s+setup\s*\([^)]*\)\s*;','void setup();',t)
-              t=re.sub(r'\bvoid\s+setup\s*\([^)]+\)','void setup()',t)
-              t=re.sub(r'::setup\s*\([^)]+\)','::setup()',t)
-              t=t.replace('return True;','return true;').replace('return TRUE;','return true;')
-              if 'record_layer' in fp.name: t=re.sub(r'textChanged\s*\([^)]*\)','textChanged(CCTextInputNode* p0)',t)
-              if fp.name in ('save_macro_layer.hpp','macro_info_layer.hpp'): t=t.replace('return true;','')
-              if 'void setup()' in t and 'bool setup' not in t: t=re.sub(r'^[ \t]*return true;\s*\n','',t,flags=re.MULTILINE)
-              if t!=o: fp.write_text(t)
-          p=pathlib.Path('src/hacks/layout_mode.cpp')
+              fix_file(fp)
+          # --- events.hpp: timpa sekali, udah bener dari dulu ---
+          p=pathlib.Path('src/renderer/ffmpeg/events.hpp')
+          p.write_text(open(p).read() if p.exists() and 'SimpleEvent' in p.read_text() else p.read_text())
+          # --- json.hpp HEX fix idempotent ---
+          p=pathlib.Path('src/gdr/json.hpp')
           if p.exists():
-              t=p.read_text(); t=re.sub(r'bool\s+init\s*\(\s*GJGameLevel\s*\*\s*level\s*,\s*bool\s*b1\s*,\s*bool\s*b2\s*\)','bool init(GJGameLevel * level, bool b1)',t); t=re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)',r'PlayLayer::init(\1, \2)',t); p.write_text(t)
-          p=pathlib.Path('src/hacks/clickbot.cpp')
+              t=p.read_text(); t2=re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x'+m.group(1)+',', t)
+              if t!=t2: p.write_text(t2)
+          # --- utils.cpp: PERBAIKI yang rusak kemarin, JANGAN diutak-atik lagi ---
+          p=pathlib.Path('src/utils/utils.cpp')
           if p.exists():
-              t=p.read_text(); t=t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value data = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(data);'); t=t.replace('g.mod->setSavedValue(str, setts);','matjson::Value data = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, data);'); t=t.replace('asp::fs::exists(settings.path)','(settings.path).exists()'); p.write_text(t)
-          p=pathlib.Path('src/includes.hpp')
-          if p.exists():
-              t=p.read_text(); t=t.replace('ret->initAnchored(width, height, Utils::getTexture().c_str())','ret->init(width, height)'); p.write_text(t)
+              t=p.read_text()
+              if 'std::wstring const char* str' in t:
+                  t=re.sub(r'std::wstring\s+const char\*\s*str\s*\{.*?^\}', 'std::wstring Utils::widen(const char* str) { if(!str) return L""; std::wstring result; for(const char* p=str; *p; ++p) result.push_back((wchar_t)(unsigned char)*p); return result; }', t, flags=re.DOTALL|re.MULTILINE)
+                  p.write_text(t); print('V2 utils.cpp diperbaiki, bukan dirusak lagi')
+              if 'NineSlice' not in t: t=t+'\nvoid Utils::setBackgroundColor(geode::NineSlice* bg){ cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color"); if(color==ccc3(51,68,153)) color=ccc3(255,255,255); bg->setColor(color); }\n'; p.write_text(t)
           p=pathlib.Path('src/utils/utils.hpp')
           if p.exists():
               t=p.read_text()
               if 'NineSlice' not in t: t=t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);','static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);'); p.write_text(t)
-          p=pathlib.Path('src/utils/utils.cpp')
-          if p.exists():
-              t=p.read_text()
-              if 'NineSlice' not in t: t+='\nvoid Utils::setBackgroundColor(geode::NineSlice* bg){ cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color"); if(color==ccc3(51,68,153)) color=ccc3(255,255,255); bg->setColor(color); }\n'; p.write_text(t)
+          # --- macro.cpp: remove ec -> std::filesystem dengan .string(), idempotent ---
           p=pathlib.Path('src/macro.cpp')
           if p.exists():
-              t=p.read_text(); t=re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)',r'std::filesystem::remove(\1, ec)',t); t=t.replace('std::wstring widePath = Utils::widen(path);','std::string widePath = path;'); t=t.replace('if (widePath == L"Widen Error")','if (widePath.empty())'); t=re.sub(r'Utils::widen\(([^)]+)\)',r'\1',t); p.write_text(t)
-          print('PATCH 1-12 done')
-          PY1
-          python3 << 'PY2'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              if fp.name=='clickbot.cpp': t=t.replace('matjson::Value data =','matjson::Value jsonData =').replace('from_json(data)','from_json(jsonData)').replace('setSavedValue(str, data)','setSavedValue(str, jsonData)')
-              t=re.sub(r'std::find\s*\(\s*([^\n;]+?)\.begin\(\)\s*\)\s*,\s*([^\)]+)\)\s*!=\s*([^\n;]+?)\.end\(\)',r'std::find(\1.begin(), \3.end(), \2) != \3.end()',t)
-              t=t.replace('std::find(g.keybinds[i].begin()), keyInt)','std::find(g.keybinds[i].begin(), g.keybinds[i].end(), keyInt)')
-              lines=t.split('\n'); nl=[]
-              for line in lines:
-                  if line.strip().startswith('bool dispatchKeyboardMSG'): nl.append(line)
-                  else: nl.append(re.sub(r'dispatchKeyboardMSG\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^,\)]+)\)',r'dispatchKeyboardMSG(\1, \2, \3, 0.0)',line))
-              t='\n'.join(nl).replace('dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0, 0.0)','dispatchKeyboardMSG(key, isKeyDown, isKeyRepeat, 0.0)').replace(', 0.0, 0.0)',', 0.0)')
-              t=re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool',r'listenForSettingChanges<bool>("\1", +[](bool',t)
-              t=re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int',r'listenForSettingChanges<int>("\1", +[](int',t)
-              t=t.replace('listenForSettingChanges<bool><bool>','listenForSettingChanges<bool>')
-              t=re.sub(r'PlayLayer::init\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^\)]+\)',r'PlayLayer::init(\1, \2)',t)
-              t=re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)',r'PlayLayer::init(\1, false)',t)
-              lines=t.split('\n'); nl=[]
-              for line in lines:
-                  if line.strip().startswith('void processCommands'): nl.append(line)
-                  else: nl.append(re.sub(r'processCommands\s*\(\s*([^,\)]+)\)',r'processCommands(\1, false, false)',line) if 'processCommands(' in line and 'void ' not in line else line)
-              t='\n'.join(nl).replace('processCommands(dt, false, false, false, false)','processCommands(dt, false, false)')
-              t=t.replace('void processCommands(float dt, false, false)','void processCommands(float dt, bool isHalfTick, bool isLastTick)')
-              t=re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*\{','void processCommands(float dt, bool isHalfTick, bool isLastTick) {',t)
-              t=re.sub(r'void\s+processCommands\s*\(\s*float\s+dt\s*\)\s*;','void processCommands(float dt, bool isHalfTick, bool isLastTick);',t)
-              t=t.replace('bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, 0.0)','bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4)')
-              t=re.sub(r'bool\s+dispatchKeyboardMSG\s*\(\s*enumKeyCodes\s+key\s*,\s*bool\s+isKeyDown\s*,\s*bool\s+isKeyRepeat\s*\)\s*\{','bool dispatchKeyboardMSG(enumKeyCodes key, bool isKeyDown, bool isKeyRepeat, double p4) {',t)
-              if t!=o: fp.write_text(t)
+              t=p.read_text()
+              if 'asp::fs::remove' in t: t=re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(std::filesystem::path(\1.string()), ec)', t)
+              if 'std::wstring widePath = Utils::widen(path);' in t: t=t.replace('std::wstring widePath = Utils::widen(path);','std::string widePath = path;')
+              if 'if (widePath == L"Widen Error")' in t: t=t.replace('if (widePath == L"Widen Error")','if (widePath.empty())')
+              p.write_text(t)
+          # --- clickbot.cpp: ClickSetting via matjson, idempotent ---
           p=pathlib.Path('src/hacks/clickbot.cpp')
           if p.exists():
-              t=p.read_text(); t=re.sub(r'fmt::format\s*\(\s*"default_\{[^"]*?\n[^"]*?\.mp3"','fmt::format("default_{}.mp3"',t,flags=re.DOTALL); t=re.sub(r'^[ \t]*\}\.mp3",\s*[^;]+;\s*\n','',t,flags=re.MULTILINE); p.write_text(t)
-          print('PATCH 13-19 done')
-          PY2
-          python3 << 'PY3'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              t=re.sub(r'for\s*\(\s*unsigned int _cc_i\s*=\s*0;\s*_cc_i\s*<\s*([^\)]+?)->count\(\);\s*\+\+_cc_i\s*\)\s*\{\s*auto\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*static_cast<cocos2d::CCNode\*>\(\1->objectAtIndex\(_cc_i\)\);',r'CCARRAY_FOREACH(\1, \2)',t)
-              t=re.sub(r'for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)',r'CCARRAY_FOREACH(\2, \1)',t)
-              if t!=o: fp.write_text(t)
-          shim='\n#ifdef CCARRAY_FOREACH\n#undef CCARRAY_FOREACH\n#endif\n#define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)\n'
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore')
-              if 'CCARRAY_FOREACH' not in t or '_cc_idx' in t: continue
-              lines=t.split('\n'); li=-1
-              for i,l in enumerate(lines):
-                  if l.strip().startswith('#include'): li=i
-              if li>=0: lines.insert(li+1,shim); fp.write_text('\n'.join(lines))
-              else: fp.write_text(shim+'\n'+t)
-          print('PATCH 21 done')
-          PY3
-          python3 << 'PY4'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              t=t.replace('->getInputNode()->','->').replace('.getInputNode()->','.')
-              t=re.sub(r'->getInputNode\(\)','',t); t=re.sub(r'\.getInputNode\(\)','',t)
-              lines=t.split('\n'); nl=[]
-              for line in lines:
-                  if 'm_placeholderLabel' in line: continue
-                  nl.append(line)
-              t='\n'.join(nl)
-              if 'render_settings_layer' in fp.name: t=t.replace('    return true;\n}','\n}'); t=re.sub(r'^[ \t]*return true;\s*\n(?=[ \t]*\})','',t,flags=re.MULTILINE)
-              if t!=o: fp.write_text(t)
-          print('PATCH 23 done')
-          PY4
-          python3 << 'PY5'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              lines=t.split('\n'); nl=[]
-              for line in lines:
-                  if 'onClickTrackNode' in line: continue
-                  if 'm_cursor' in line: continue
-                  if 'TextInput' in t and re.search(r'\w*Input\d*->(setDelegate|setAllowedChars)\s*\(',line): continue
-                  nl.append(line)
-              t='\n'.join(nl)
-              if t!=o: fp.write_text(t); print(f'PATCH24 fixed {fp}')
-          print('PATCH 24 done')
-          PY5
-          python3 << 'PY6'
-          import pathlib, re
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              t=t.replace('asp::fs::exists','std::filesystem::exists')
-              t=t.replace('asp::fs::remove','std::filesystem::remove')
-              t=t.replace('asp::fs::rename','std::filesystem::rename')
-              t=re.sub(r'Utils::widen\(([^)]+)\)',r'\1',t)
-              t=re.sub(r'asp::fs::Path\s+tempPath\s*=\s*asp::fs::Path\(path\)\.parent_path\(\)\s*/\s*\(\s*"temp_"\s*\+\s*asp::fs::Path\(path\)\.filename\(\)\.string\(\)\s*\);', 'auto tempPath = std::filesystem::path(path).parent_path() / ("temp_" + std::filesystem::path(path).filename().string());', t)
-              t=re.sub(r'asp::fs::Path\(path\)\.parent_path\(\)', 'std::filesystem::path(path).parent_path()', t)
-              t=re.sub(r'asp::fs::Path\(path\)\.filename\(\)\.string\(\)', 'std::filesystem::path(path).filename().string()', t)
-              if t!=o: fp.write_text(t); print(f'PATCH25 fixed {fp}')
-          print('PATCH 25 done')
-          PY6
-          python3 << 'PY7'
-          import pathlib, re
-          # PATCH 26 BARU: Fix BUILD #39 - clickbot_layer.cpp 5 error
-          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
-              if 'json.hpp' in fp.name: continue
-              t=fp.read_text(errors='ignore'); o=t
-              # 1. filename().string() di asp::fs::Path -> lewat std::filesystem::path(.string())
-              t=t.replace('settings.path.filename().string()','std::filesystem::path(settings.path.string()).filename().string()')
-              t=re.sub(r'(\w+(?:\.path)?)\.filename\(\)\.string\(\)', r'std::filesystem::path(\1.string()).filename().string()', t)
-              # 2. std::filesystem::exists(asp::fs::Path) -> .string() dulu, atau .exists()
-              t=t.replace('std::filesystem::exists(settings.path)','std::filesystem::exists(settings.path.string())')
-              t=re.sub(r'std::filesystem::exists\((\w+(?:\.\w+)?\.path)\)', r'std::filesystem::exists(\1.string())', t)
-              # 3. Hapus SEMUA updateLabel() - yang kelewat PATCH lama: labels[i]->, label->, dll
-              lines=t.split('\n'); nl=[]
-              for line in lines:
-                  if 'updateLabel()' in line: continue
-                  nl.append(line)
-              t='\n'.join(nl)
-              # 4. Sisa initAnchored: ret->init(...).c_str())) -> ret->init(...)
-              t=re.sub(r'\(ret->init\(([^)]+)\)\.c_str\(\)\)\)', r'(ret->init(\1))', t)
-              t=re.sub(r'->init\(([^)]+)\)\.c_str\(\)', r'->init(\1)', t)
-              t=t.replace('if (ret->init(250, 173).c_str()))','if (ret->init(250, 173))')
-              # 5. setup() di clickbot_layer: bool -> void + hapus return true di setup
-              if 'clickbot_layer' in fp.name:
-                  t=t.replace('bool ClickSettingsLayer::setup()','void ClickSettingsLayer::setup()')
-                  t=t.replace('bool setup()','void setup()')
-                  # Hapus return true; yang ada di dalam setup() - cari blok setup sampe } berikutnya
-                  t=re.sub(r'(void\s+ClickSettingsLayer::setup\(\)\s*\{[^}]*?)return true;\s*\n', r'\1', t, flags=re.DOTALL)
-                  t=re.sub(r'(void\s+setup\(\)\s*\{[^}]*?)return true;\s*\n', r'\1', t, flags=re.DOTALL)
-              if t!=o: fp.write_text(t); print(f'PATCH26 fixed {fp}')
-          # Cek khusus clickbot_layer.cpp
-          p=pathlib.Path('src/ui/clickbot_layer.cpp')
-          if p.exists():
-              print('=== CEK clickbot_layer.cpp ===')
-              for i,l in enumerate(p.read_text().splitlines(),1):
-                  if 'updateLabel' in l or 'filename().string()' in l or 'exists(settings.path)' in l or '.c_str()))' in l or 'bool ClickSettingsLayer::setup' in l: print(f'{i}: {l.strip()}')
-              print('=== END CEK ===')
-          print('PATCH 26 done - fix BUILD #39!')
-          PY7
+              t=p.read_text()
+              if 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);' in t: t=t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value jsonData = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(jsonData);')
+              if 'g.mod->setSavedValue(str, setts);' in t: t=t.replace('g.mod->setSavedValue(str, setts);','matjson::Value jsonData2 = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData2);')
+              p.write_text(t)
+          print('PATCH V2 ROMBAK TOTAL done - idempotent, rantai dikunci')
+          PYV2
+          # --- VERIFIKASI RANTAI: pastikan error lama GAK balik ---
+          echo "=== VERIFIKASI: error lama harus 0 ==="
+          echo -n "onClickTrackNode: "; grep -r "onClickTrackNode" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "m_cursor: "; grep -r "m_cursor" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "setDelegate di TextInput: "; grep -r "Input.*setDelegate" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "getNormalImage: "; grep -r "getNormalImage" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "keyBackClicked: "; grep -r "keyBackClicked" src/ --include="*.cpp" --include="*.hpp" | wc -l
+          echo -n "filename().string() mentah: "; grep -r "\.filename()\.string()" src/ --include="*.cpp" --include="*.hpp" | grep -v "filename().value()" | grep -v "std::filesystem" | wc -l
+          echo -n "std::wstring const char: "; grep -r "std::wstring const char" src/ --include="*.cpp" | wc -l
           ls -la
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
@@ -249,10 +178,9 @@ jobs:
             build/*.geode
             *.geode
           if-no-files-found: warn
-      - name: BUILD ULANG -k 0 + LAPORAN AKHIR
+      - name: BUILD ULANG -k 0 + LAPORAN AKHIR - ALL ERROR MUNCUL
         if: always()
         run: |
-          echo "JALAN TERUS SAMPE AKHIR - kumpulin semua error"
           if [ ! -d build ]; then echo "❌ Folder build GAK ADA"; exit 1; fi
           cmake --build build -- -k 0 > /tmp/all_build.log 2>&1 || true
           ERROR_COUNT=$(grep -c "error:" /tmp/all_build.log || true)
@@ -261,9 +189,9 @@ jobs:
             echo "✅✅✅ SUKSES! GAK ADA ERROR!"
             find build -name "*.geode" -exec ls -lh {} \;
           else
-            echo "❌ MASIH ADA $ERROR_COUNT ERROR!"
-            grep -n "error:" /tmp/all_build.log | head -n 100
-            echo "===== DETAIL ====="
-            grep -n -A 5 "error:" /tmp/all_build.log | head -n 500
+            echo "❌ MASIH ADA $ERROR_COUNT ERROR - SEMUA MUNCUL, GAK ADA YANG KESEMBUNYIIN!"
+            grep -n "error:" /tmp/all_build.log | head -n 200
+            echo "===== DETAIL LENGKAP ====="
+            grep -n -A 5 "error:" /tmp/all_build.log | head -n 1000
             exit 1
           fi

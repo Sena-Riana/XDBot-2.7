@@ -512,9 +512,9 @@ jobs:
               if t != orig:
                   fp.write_text(t)
                   print(f'fixed PlayLayer::init 1-arg in {fp}')
-          print('PATCH 19 done - TANPA CCARRAY_FOREACH, biar PATCH 20 yang handle!')
+          print('PATCH 19 done - TANPA CCARRAY, biar PATCH 21 yang handle!')
           PYEOF16
-          echo "=== PATCH 20 BARU: Benerin CCARRAY_FOREACH + for (auto* child : children) yang salah ==="
+          echo "=== PATCH 21: SHIM CCARRAY_FOREACH ==="
           python3 << 'PYEOF17'
           import pathlib, re
           for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
@@ -522,43 +522,49 @@ jobs:
                   continue
               t = fp.read_text(errors='ignore')
               orig = t
-              # 1. Sisa CCARRAY_FOREACH yang belum ke-patch -> ubah jadi index loop, BUKAN for-range!
-              # CCARRAY_FOREACH(children, child) { -> for (unsigned int _i=0; _i<children->count(); ++_i) { auto* child = (CCNode*)children->objectAtIndex(_i);
-              def repl_foreach(m):
-                  arr = m.group(1).strip()
-                  var = m.group(2).strip()
-                  return f'for (unsigned int _cc_i = 0; _cc_i < {arr}->count(); ++_cc_i) {{ auto* {var} = static_cast<cocos2d::CCNode*>({arr}->objectAtIndex(_cc_i));'
-              t = re.sub(r'CCARRAY_FOREACH\s*\(\s*([^,]+?)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', repl_foreach, t)
-              t = re.sub(r'CCARRAY_FOREACH_REVERSE\s*\(\s*([^,]+?)\s*,\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', repl_foreach, t)
-              # 2. Fix hasil PATCH 19 yang salah: for (auto* child : children) { -> index loop
-              # Ini yang bikin global.cpp:339 error!
-              def repl_for_range(m):
-                  indent = m.group(1)
-                  var = m.group(2).strip()
-                  arr = m.group(3).strip()
-                  # Kalo arr udah getChildrenExt / vector, jangan diubah! Cuma kalo arr == children / CCArray*
-                  if 'getChildrenExt' in arr or 'getChildren' in arr:
-                      return m.group(0)
-                  return f'{indent}for (unsigned int _cc_i = 0; _cc_i < {arr}->count(); ++_cc_i) {{ auto* {var} = static_cast<cocos2d::CCNode*>({arr}->objectAtIndex(_cc_i));'
-              t = re.sub(r'^([ \t]*)for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_\.]*)\)\s*\{', repl_for_range, t, flags=re.MULTILINE)
-              # 3. Kalo arr-nya getChildren() yang return CCArray* -> ubah juga ke getChildrenExt()
-              t = t.replace('for (auto* child : node->getChildren())', 'for (auto* child : node->getChildrenExt())')
-              t = t.replace('for (auto* child : this->getChildren())', 'for (auto* child : this->getChildrenExt())')
+              t = re.sub(r'for\s*\(\s*unsigned int _cc_i\s*=\s*0;\s*_cc_i\s*<\s*([^\)]+?)->count\(\);\s*\+\+_cc_i\s*\)\s*\{\s*auto\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*=\s*static_cast<cocos2d::CCNode\*>\(\1->objectAtIndex\(_cc_i\)\);', r'CCARRAY_FOREACH(\1, \2)', t)
+              t = re.sub(r'for\s*\(\s*auto\s*\*\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'CCARRAY_FOREACH(\2, \1)', t)
               if t != orig:
                   fp.write_text(t)
-                  print(f'fixed PATCH20 in {fp}')
-                  for l in t.splitlines():
-                      if '_cc_i' in l:
-                          print(f'  {l.strip()}')
-          # Khusus global.cpp: print sekitar line 339 buat mastiin
-          p = pathlib.Path('src/global.cpp')
-          if p.exists():
-              t = p.read_text()
-              lines = t.splitlines()
-              for i in range(max(0,330), min(len(lines),350)):
-                  print(f'global.cpp {i+1}: {lines[i]}')
-          print('PATCH 20 done')
+                  print(f'PATCH21 revert to CCARRAY in {fp}')
+          shim = '''
+          #ifdef CCARRAY_FOREACH
+          #undef CCARRAY_FOREACH
+          #endif
+          #define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)
+          #ifdef CCARRAY_FOREACH_REVERSE
+          #undef CCARRAY_FOREACH_REVERSE
+          #endif
+          #define CCARRAY_FOREACH_REVERSE(arr, obj) for (int _cc_idx = (int)(arr)->count() - 1; _cc_idx >= 0; --_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)
+          '''
+          for fp in list(pathlib.Path('src').rglob('*.cpp')) + list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  continue
+              t = fp.read_text(errors='ignore')
+              if 'CCARRAY_FOREACH' not in t:
+                  continue
+              if '_cc_idx' in t:
+                  continue
+              lines = t.split('\n')
+              last_include = -1
+              for i, line in enumerate(lines):
+                  if line.strip().startswith('#include'):
+                      last_include = i
+              if last_include >= 0:
+                  lines.insert(last_include + 1, shim)
+                  fp.write_text('\n'.join(lines))
+                  print(f'PATCH21 shim added to {fp}')
+              else:
+                  fp.write_text(shim + '\n' + t)
+                  print(f'PATCH21 shim prepended to {fp}')
+          print('PATCH 21 done')
           PYEOF17
+          echo "=== PATCH 22 BARU: Siapin build -k 0, jangan berhenti di error pertama ==="
+          python3 << 'PYEOF18'
+          import pathlib
+          pathlib.Path('/tmp/build_k0.txt').write_text('-k 0 = jalan terus sampe akhir, kumpulin semua error')
+          print('PATCH 22 done: build akan pake -k 0')
+          PYEOF18
           ls -la
 
       - name: Build Android32
@@ -566,12 +572,63 @@ jobs:
         with:
           target: Android32
           combine: true
+        continue-on-error: true
 
       - name: Upload Result
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: xdbot-android32-v6.1.0
           path: |
             build/*.geode
             *.geode
-          if-no-files-found: error
+          if-no-files-found: warn
+
+      - name: BUILD ULANG -k 0 + LAPORAN AKHIR
+        if: always()
+        run: |
+          echo "=================================================="
+          echo "JALAN TERUS SAMPE AKHIR - KUMPULIN SEMUA ERROR"
+          echo "ninja -k 0 = ketemu error JANGAN berhenti!"
+          echo "=================================================="
+          echo ""
+          if [ ! -d build ]; then
+            echo "❌ Folder build GAK ADA - setup gagal sebelum compile"
+            echo "Lihat step Build Android32 di atas untuk error setup-nya"
+            exit 1
+          fi
+          echo ">>> Build ulang pake -k 0, jalan terus sampe file terakhir..."
+          echo ""
+          cmake --build build -- -k 0 > /tmp/all_build.log 2>&1 || true
+          echo ""
+          echo "=================================================="
+          echo "===== HASIL AKHIR ====="
+          echo "=================================================="
+          ERROR_COUNT=$(grep -c "error:" /tmp/all_build.log || true)
+          echo "Jumlah baris error: $ERROR_COUNT"
+          echo ""
+          if [ "$ERROR_COUNT" = "0" ]; then
+            echo "✅✅✅ SUKSES! GAK ADA ERROR SAMA SEKALI! ✅✅✅"
+            echo ""
+            echo "File .geode yang ketemu:"
+            find build -name "*.geode" -exec ls -lh {} \; || echo "Cari di root..."
+            ls -lh *.geode 2>/dev/null || true
+            ls -lh build/*.geode 2>/dev/null || true
+            echo ""
+            echo "✅ Download .geode-nya di Artifacts di atas! Done!"
+          else
+            echo "❌❌❌ MASIH ADA $ERROR_COUNT ERROR! ❌❌❌"
+            echo ""
+            echo "===== SEMUA ERROR - COPY DARI SINI ====="
+            echo ""
+            grep -n "error:" /tmp/all_build.log | head -n 100
+            echo ""
+            echo "===== DETAIL TIAP ERROR (file + 5 baris sesudahnya) ====="
+            echo ""
+            grep -n -A 5 "error:" /tmp/all_build.log | head -n 500
+            echo ""
+            echo "===== AKHIR SEMUA ERROR - COPY SAMPE SINI ====="
+            echo ""
+            echo "Kirim semua yang di atas ke gue, gue benerin SEMUA-nya dalam 1x patch!"
+            exit 1
+          fi

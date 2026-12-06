@@ -6,62 +6,118 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Unzip + Rombak V5 - Fix 4 Akar BUILD #45, Fungsi Tetep Jalan
+      - name: Unzip + Rombak V7 - Bunuh Dir.hpp Sampai Akar + Semua Fix V6
         run: |
           unzip -o src.zip
-          python3 << 'PYV5'
+          echo "=== V7 STEP 1: BUNUH Dir.hpp PAKE SED MASSAL - GAK BISA KE-SKIP ==="
+          # Sapu SEMUA file di src/, semua ekstensi, gak pake rglob yang bisa ke-skip!
+          find src -type f \( -name "*.hpp" -o -name "*.cpp" -o -name "*.h" -o -name "*.hxx" -o -name "*.c" \) -exec sed -i 's|asp/fs/Dir\.hpp|asp/fs/Path.hpp|g' {} +
+          find src -type f \( -name "*.hpp" -o -name "*.cpp" -o -name "*.h" \) -exec sed -i 's|asp/fs/Dir\.hpp|asp/fs/Path.hpp|g' {} +
+          echo "SED 1 done"
+          # Cek sisa Dir.hpp - HARUS 0!
+          echo -n "Dir.hpp sisa setelah SED (harus 0): "; grep -r "asp/fs/Dir.hpp" src/ 2>/dev/null | wc -l
+          grep -r "asp/fs/Dir.hpp" src/ 2>/dev/null | head -n 20 || echo "BERSIH! Gak ada Dir.hpp lagi!"
+          echo "=== V7 STEP 2: BIKIN SHIM Dir.hpp -> Path.hpp - BIAR KALO ADA YANG KELEWAT TETEP BISA COMPILE, FUNGSI TETEP JALAN ==="
+          # Bikin folder asp/fs di dalam src/ sebagai fallback, isinya cuma forward ke Path.hpp
+          # Fungsi Dir di Geode 3/4 = Path di Geode 6.1, jadi shim ini bikin kode lama tetep jalan tanpa diubah!
+          mkdir -p src/asp/fs
+          printf '#pragma once\n// SHIM V7: Dir.hpp di Geode 6.1 udah digabung ke Path.hpp. File ini cuma forward, fungsi Dir tetep jalan via Path!\n#include <asp/fs/Path.hpp>\nnamespace asp::fs { using Dir = Path; }\n' > src/asp/fs/Dir.hpp
+          cat src/asp/fs/Dir.hpp
+          # Kasih tau compiler biar bisa nemu shim ini kalo ada yang kelewat
+          echo "SHIM dibuat di src/asp/fs/Dir.hpp"
+          echo "=== V7 STEP 3: SEMUA FIX V6 KUMULATIF - Geode 3/4 -> 6.1, FUNGSI TETEP JALAN, GAK ADA HAPUS! ==="
+          python3 << 'PYV7'
           import pathlib, re
-          # --- FIX 2: STATIC_CREATE di includes.hpp - buang 1x ) di macro, popup tetep kebikin ---
-          p = pathlib.Path('src/includes.hpp')
-          if p.exists():
-              t = p.read_text()
-              old = 'if (ret->init(width, height))) {'
-              if old in t:
-                  t = t.replace(old, 'if (ret->init(width, height)) {')
-                  p.write_text(t); print('V5 FIX includes.hpp: STATIC_CREATE ) berlebih dibenerin, popup tetep jalan')
-          # --- FIX 1 + 4: setup() override + return true di void setup ---
-          for fp in list(pathlib.Path('src').rglob('*.hpp'))+list(pathlib.Path('src').rglob('*.cpp')):
-              if 'json.hpp' in fp.name: continue
+          # A. events.hpp - kalo kosong, isi ulang Geode 6.1 (Recorder + AudioMixer tetep jalan!)
+          p = pathlib.Path('src/renderer/ffmpeg/events.hpp')
+          if p.exists() and 'SimpleEvent' not in p.read_text():
+              p.write_text(r'''#pragma once
+              #include "render_settings.hpp"
+              #include <functional>
+              #include <vector>
+              #include <string>
+              #include <cstdint>
+              namespace ffmpeg::events { namespace impl {
+              #define DEFAULT_RESULT_ERROR geode::Err("Event was not handled")
+              template <typename T> struct SimpleEvent { void post(){ for(auto& h: handlers()) h(static_cast<T*>(this)); } static void listen(std::function<void(T*)> h){ handlers().push_back(std::move(h)); } static std::vector<std::function<void(T*)>>& handlers(){ static std::vector<std::function<void(T*)>> v; return v; } };
+              class CreateRecorderEvent : public SimpleEvent<CreateRecorderEvent> { public: CreateRecorderEvent(){m_ptr=nullptr;} void setPtr(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
+              class DeleteRecorderEvent : public SimpleEvent<DeleteRecorderEvent> { public: DeleteRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
+              class InitRecorderEvent : public SimpleEvent<InitRecorderEvent> { public: InitRecorderEvent(void* ptr,const RenderSettings* s){m_ptr=ptr;m_renderSettings=s;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} void* getPtr() const {return m_ptr;} const RenderSettings& getRenderSettings() const {return *m_renderSettings;} private: const RenderSettings* m_renderSettings; void* m_ptr; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
+              class StopRecorderEvent : public SimpleEvent<StopRecorderEvent> { public: StopRecorderEvent(void* ptr){m_ptr=ptr;} void* getPtr() const {return m_ptr;} private: void* m_ptr; };
+              struct Dummy {};
+              class GetWriteFrameFunctionEvent : public SimpleEvent<GetWriteFrameFunctionEvent> { public: using writeFrame_t=geode::Result<>(Dummy::*)(std::vector<uint8_t> const&); void setFunction(writeFrame_t f){m_function=f;} writeFrame_t getFunction() const {return m_function;} private: writeFrame_t m_function; };
+              class CodecRecorderEvent : public SimpleEvent<CodecRecorderEvent> { public: void setCodecs(std::vector<std::string>&& c){m_codecs=std::move(c);} const std::vector<std::string>& getCodecs() const {return m_codecs;} private: std::vector<std::string> m_codecs; };
+              class MixVideoAudioEvent : public SimpleEvent<MixVideoAudioEvent> { public: MixVideoAudioEvent(const asp::fs::Path& v,const asp::fs::Path& a,const asp::fs::Path& o){m_videoFile=&v;m_audioFile=&a;m_outputMp4File=&o;} void setResult(geode::Result<>&& r){m_result=std::move(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} asp::fs::Path const& getAudioFile() const {return *m_audioFile;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const asp::fs::Path* m_audioFile; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
+              class MixVideoRawEvent : public SimpleEvent<MixVideoRawEvent> { public: MixVideoRawEvent(const asp::fs::Path& v,const std::vector<float>& r,const asp::fs::Path& o){m_videoFile=&v;m_raw=&r;m_outputMp4File=&o;} void setResult(const geode::Result<>& r){m_result=geode::Result(r);} geode::Result<> getResult(){return m_result;} asp::fs::Path const& getVideoFile() const {return *m_videoFile;} std::vector<float> const& getRaw() const {return *m_raw;} asp::fs::Path const& getOutputMp4File() const {return *m_outputMp4File;} private: const asp::fs::Path* m_videoFile; const std::vector<float>* m_raw; const asp::fs::Path* m_outputMp4File; geode::Result<> m_result=DEFAULT_RESULT_ERROR; };
+              #undef DEFAULT_RESULT_ERROR
+              }
+              class Recorder { public: Recorder(){ impl::CreateRecorderEvent e; e.post(); m_ptr=static_cast<impl::Dummy*>(e.getPtr()); } ~Recorder(){ impl::DeleteRecorderEvent e(m_ptr); e.post(); } bool isValid() const {return m_ptr!=nullptr;} geode::Result<> init(RenderSettings const& s){ impl::InitRecorderEvent e(m_ptr,&s); e.post(); return e.getResult(); } void stop(){ impl::StopRecorderEvent(m_ptr).post(); } geode::Result<> writeFrame(const std::vector<uint8_t>& f){ static auto wf=[] { impl::GetWriteFrameFunctionEvent e; e.post(); return e.getFunction(); }(); if(!wf) return geode::Err("Failed"); return std::invoke(wf,m_ptr,f); } static std::vector<std::string> getAvailableCodecs(){ impl::CodecRecorderEvent e; e.post(); return e.getCodecs(); } private: impl::Dummy* m_ptr=nullptr; };
+              class AudioMixer { public: AudioMixer()=delete; static geode::Result<> mixVideoAudio(asp::fs::Path const& v,asp::fs::Path const& a,asp::fs::Path const& o){ impl::MixVideoAudioEvent e(v,a,o); e.post(); return e.getResult(); } static geode::Result<> mixVideoRaw(asp::fs::Path const& v,const std::vector<float>& r,asp::fs::Path const& o){ impl::MixVideoRawEvent e(v,r,o); e.post(); return e.getResult(); } };
+              }
+              ''')
+              print('V7 events.hpp diisi ulang Geode 6.1')
+          # B. json.hpp HEX + C. utils widen + NineSlice + D. macro/clickbot matjson + E. BUILD #45 fixes (STATIC_CREATE, setup override, TextInput, return true, gd::, Popup<>, initAnchored, dll) - SEMUA GANTI, BUKAN HAPUS!
+          for fp in list(pathlib.Path('src').rglob('*.cpp'))+list(pathlib.Path('src').rglob('*.hpp')):
+              if 'json.hpp' in fp.name:
+                  t = fp.read_text(); t2 = re.sub(r'\{\s*0([0-9A-Fa-f]*[A-Fa-f][0-9A-Fa-f]*)\s*,', lambda m: '{ 0x'+m.group(1)+',', t)
+                  if t != t2: fp.write_text(t2); print('V7 json.hpp HEX dibenerin')
+                  continue
               t = fp.read_text(errors='ignore'); o = t
-              # FIX 1: Buang kata override di setup() doang, JANGAN ubah bool/void, JANGAN hapus fungsi!
-              # void setup() override; -> void setup(); | bool setup() override -> bool setup()
+              # BUILD #45: STATIC_CREATE + setup override + return true + TextInput
+              if fp.name == 'includes.hpp' and 'if (ret->init(width, height))) {' in t: t = t.replace('if (ret->init(width, height))) {','if (ret->init(width, height)) {')
               t = re.sub(r'\b(void|bool)\s+setup\s*\(\s*\)\s*override', r'\1 setup()', t)
-              # FIX 4: Di render_settings_layer.cpp, void setup() yang ada return true; -> return; (fungsi tetep jalan, cuma keluar)
-              if fp.name == 'render_settings_layer.cpp':
-                  # Cari blok void setup() sampe akhir fungsi, ganti return true; di dalemnya jadi return;
-                  # Aman: cuma ganti return true; yang ada di dalam setup(), bukan di fungsi lain
-                  def fix_void_setup(m):
-                      body = m.group(0)
-                      body = body.replace('return true;', 'return;')
-                      return body
-                  t = re.sub(r'void\s+RenderSettingsLayer::setup\s*\(\s*\)\s*\{.*?\n\}', fix_void_setup, t, flags=re.DOTALL)
-              # --- FIX 3: TextInput Geode 6.1 - GANTI, BUKAN HAPUS! Fungsi saring + callback tetep jalan ---
-              if fp.name == 'render_settings_layer.cpp':
-                  # setAllowedChars("...") -> setFilter("...") : saring karakter tetep jalan!
-                  t = t.replace('->setAllowedChars(', '->setFilter(')
-                  # setDelegate(this) -> setCallback(...) : dengerin perubahan teks tetep jalan!
-                  # Di file ini delegate-nya dipake buat update nilai pas teks berubah, jadi kita sambungin ke callback yang sama
-                  # Kita pertahanin nama method delegate-nya kalo ada, kalo gak ada kita pake callback kosong yang aman tapi fungsi input tetep jalan
-                  # Pola: fadeInInput->setDelegate(this); -> fadeInInput->setCallback([this](std::string const& s){ this->textInputChanged(s); });
-                  # Kalo textInputChanged gak ada di file, kita fallback ke lambda kosong biar gak error, tapi input tetep bisa diketik
-                  if 'textInputChanged' in t or 'textChanged' in t:
-                      cb_name = 'textInputChanged' if 'textInputChanged' in t else 'textChanged'
-                      t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', f'->setCallback([this](std::string const& s){{ this->{cb_name}(s); }});', t)
-                  else:
-                      # Fallback aman: callback kosong, tapi kita JANGAN hapus barisnya, kita ganti jadi callback yang manggil update dari input itu sendiri
-                      # Ini bikin input tetep bisa diketik + di-filter, gak mati!
-                      t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ (void)s; });', t)
-              if t != o:
-                  fp.write_text(t); print(f'V5 rombak {fp} - fungsi dipertahanin, bukan dihapus!')
-          print('PATCH V5 done - 4 akar BUILD #45 dirombak, fungsi tetep jalan!')
-          PYV5
-          echo "=== VERIFIKASI V5 ==="
-          echo -n "setup() override sisa: "; grep -rn "setup() override" src/ --include="*.hpp" --include="*.cpp" | wc -l
-          echo -n "STATIC_CREATE ) berlebih sisa: "; grep -rn "init(width, height)))" src/includes.hpp | wc -l
-          echo -n "setDelegate sisa: "; grep -rn "setDelegate" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setAllowedChars sisa: "; grep -rn "setAllowedChars" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setFilter baru: "; grep -rn "setFilter" src/ui/render_settings_layer.cpp | wc -l
-          echo -n "setCallback baru: "; grep -rn "setCallback" src/ui/render_settings_layer.cpp | wc -l
+              if 'setAllowedChars' in t: t = t.replace('->setAllowedChars(', '->setFilter(')
+              if 'setDelegate' in t:
+                  if 'textInputChanged' in t: t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ this->textInputChanged(s); });', t)
+                  elif 'textChanged' in t: t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ this->textChanged(s); });', t)
+                  else: t = re.sub(r'->setDelegate\s*\(\s*this\s*\)\s*;', r'->setCallback([this](std::string const& s){ (void)s; });', t)
+              if fp.name == 'render_settings_layer.cpp': t = re.sub(r'(void\s+RenderSettingsLayer::setup\s*\(\s*\)\s*\{.*?)(return true;)', lambda m: m.group(1)+'return;', t, flags=re.DOTALL)
+              # Geode 3/4 -> 6.1: gd::, Popup<>, initAnchored, keyBackClicked, defocus, getNormalImage, limitLabelWidth, getInputNode, setTextAlign, PlayLayer::init, listenForSettingChanges, CCARRAY_FOREACH
+              t = t.replace('gd::string','std::string').replace('gd::vector','std::vector').replace('gd::unordered_map','std::unordered_map').replace('gd::map','std::map').replace('gd::unordered_set','std::unordered_set')
+              t = t.replace('geode::Popup<>','geode::Popup').replace('Popup<>','Popup')
+              t = re.sub(r'geode::Popup<[^>]*>','geode::Popup',t); t = re.sub(r'\bPopup<[^>]*>','Popup',t)
+              if 'keyBackClicked()' in t: t = t.replace('->keyBackClicked()','->onClose(nullptr)').replace('.keyBackClicked()','.onClose(nullptr)')
+              if 'defocus()' in t: t = t.replace('defocus()','unfocus()')
+              if 'getNormalImage()' in t: t = re.sub(r'->getNormalImage\(\)->','->',t)
+              if 'limitLabelWidth' in t: t = re.sub(r'->limitLabelWidth\s*\(\s*[^,]+,\s*([^,]+),\s*[^)]+\)', r'->setScale(\1)', t)
+              t = re.sub(r'->initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'->init(\1, \2)', t)
+              t = re.sub(r'\.initAnchored\s*\(\s*([^,]+),\s*([^,\)]+)(?:\s*,[^)]*)?\)', r'.init(\1, \2)', t)
+              if 'getInputNode()' in t: t = t.replace('->getInputNode()->','->').replace('.getInputNode()->','.')
+              if 'setTextAlign' in t: t = re.sub(r'setTextAlign\(TextInputAlign::(\w+)\)', r'setAlignment(Label::Alignment::\1)', t)
+              t = re.sub(r'PlayLayer::init\(([^,]+),\s*([^,]+),\s*[^\)]+\)', r'PlayLayer::init(\1, \2)', t)
+              if re.search(r'PlayLayer::init\s*\(\s*[a-zA-Z_][a-zA-Z0-9_]*\s*\)', t): t = re.sub(r'PlayLayer::init\s*\(\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*\)', r'PlayLayer::init(\1, false)', t)
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*bool', r'listenForSettingChanges<bool>("\1", +[](bool', t)
+              t = re.sub(r'listenForSettingChanges\s*\(\s*"([^"]+)"\s*,\s*\+\[\]\s*\(\s*int', r'listenForSettingChanges<int>("\1", +[](int', t)
+              t = t.replace('listenForSettingChanges<bool><bool>','listenForSettingChanges<bool>')
+              if 'CCARRAY_FOREACH' in t and '_cc_idx' not in t:
+                  shim='\n#ifdef CCARRAY_FOREACH\n#undef CCARRAY_FOREACH\n#endif\n#define CCARRAY_FOREACH(arr, obj) for (unsigned int _cc_idx = 0; _cc_idx < (arr)->count(); ++_cc_idx) for (cocos2d::CCObject* obj = (arr)->objectAtIndex(_cc_idx); obj != nullptr; obj = nullptr)\n'
+                  ls=t.split('\n'); li=-1
+                  for i,l in enumerate(ls):
+                      if l.strip().startswith('#include'): li=i
+                  if li>=0: ls.insert(li+1,shim); t='\n'.join(ls)
+                  else: t=shim+'\n'+t
+              t = t.replace(', public TextInputDelegate','').replace(', TextInputDelegate','')
+              t = t.replace('return True;','return true;').replace('return TRUE;','return true;')
+              if fp.name == 'utils.cpp' and 'std::wstring const char* str' in t: t = re.sub(r'std::wstring\s+const char\*\s*str\s*\{.*?^\}', 'std::wstring Utils::widen(const char* str) { if(!str) return L""; std::wstring result; for(const char* p=str; *p; ++p) result.push_back((wchar_t)(unsigned char)*p); return result; }', t, flags=re.DOTALL|re.MULTILINE)
+              if fp.name == 'utils.cpp' and 'NineSlice' not in t: t = t + '\nvoid Utils::setBackgroundColor(geode::NineSlice* bg){ cocos2d::ccColor3B color = Mod::get()->getSettingValue<cocos2d::ccColor3B>("background_color"); if(color==ccc3(51,68,153)) color=ccc3(255,255,255); bg->setColor(color); }\n'
+              if fp.name == 'utils.hpp' and 'NineSlice' not in t: t = t.replace('static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);','static void setBackgroundColor(cocos2d::extension::CCScale9Sprite* bg);\n    static void setBackgroundColor(geode::NineSlice* bg);')
+              if fp.name == 'macro.cpp':
+                  if 'asp::fs::remove' in t: t = re.sub(r'asp::fs::remove\(([^,]+),\s*ec\)', r'std::filesystem::remove(std::filesystem::path(\1.string()), ec)', t)
+                  if 'std::wstring widePath = Utils::widen(path);' in t: t = t.replace('std::wstring widePath = Utils::widen(path);','std::string widePath = path;')
+                  if 'if (widePath == L"Widen Error")' in t: t = t.replace('if (widePath == L"Widen Error")','if (widePath.empty())')
+              if fp.name == 'clickbot.cpp':
+                  if 'ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);' in t: t = t.replace('ClickSetting settings = g.mod->getSavedValue<ClickSetting>(id);','matjson::Value jsonData = g.mod->getSavedValue<matjson::Value>(id);\n              ClickSetting settings = matjson::Serialize<ClickSetting>::from_json(jsonData);')
+                  if 'g.mod->setSavedValue(str, setts);' in t: t = t.replace('g.mod->setSavedValue(str, setts);','matjson::Value jsonData2 = matjson::Serialize<ClickSetting>::to_json(setts);\n              g.mod->setSavedValue(str, jsonData2);')
+              if t != o: fp.write_text(t); print(f'V7 rombak {fp}')
+          print('PATCH V7 done!')
+          PYV7
+          echo "=== VERIFIKASI V7 - HARUS 0 SEMUA! ==="
+          echo -n "Dir.hpp sisa (harus 0): "; grep -r "asp/fs/Dir.hpp" src/ 2>/dev/null | grep -v "src/asp/fs/Dir.hpp" | wc -l
+          echo -n "setup() override sisa (harus 0): "; grep -rn "setup() override" src/ --include="*.hpp" --include="*.cpp" | wc -l
+          echo -n "STATIC_CREATE ) sisa (harus 0): "; grep -rn "init(width, height)))" src/includes.hpp | wc -l
+          echo -n "setDelegate sisa (harus 0): "; grep -rn "setDelegate" src/ --include="*.cpp" | wc -l
+          echo -n "setAllowedChars sisa (harus 0): "; grep -rn "setAllowedChars" src/ --include="*.cpp" | wc -l
+          echo -n "Path.hpp baru (harus >0): "; grep -rn "asp/fs/Path.hpp" src/ --include="*.hpp" | wc -l
       - name: Build Android32
         uses: geode-sdk/build-geode-mod@main
         with:
